@@ -1,0 +1,120 @@
+from dataclasses import replace
+import time
+
+import pytest
+from e2a import (ApprovalStage, ArgumentSource, BaseAgent, BaseGovernanceFramework,
+                 BaseWorkflow, Identity, SourceKind, Step, Steps, operation_digest)
+from e2a_inmemory_adapters import InMemoryCheckpointStore, InMemoryIdempotencyStore
+
+from e2a_orchestration.dispatch import Binding, Dispatcher, Proposal, Status
+
+OWNER = Identity("a", "author")
+REVIEWER = Identity("a", "reviewer")
+
+
+class Governance(BaseGovernanceFramework):
+    stages = [ApprovalStage()]
+
+
+class Post:
+    material = True
+
+    def __init__(self):
+        self.calls = []
+
+    async def execute(self, payload, config, ctx, idempotency_key):
+        self.calls.append((ctx.tenant_id, idempotency_key, payload))
+        return {"physical_success": True, "status": "OK"}
+
+
+class Writer(BaseAgent):
+    def _build_messages(self, state, ctx):
+        return None
+
+    def _act(self, state, ctx, io_modify):
+        return [io_modify.call("post", state["arguments"])]
+
+
+class Flow(BaseWorkflow):
+
+    def _build_workflow(self, ctx):
+        return Steps(Step("post", Writer(), material=True))
+
+    def _generate_idempotency_key(self, state, ctx):
+        raise AssertionError("must retain original key")
+
+    def _handle_error(self, error, state, ctx):
+        raise error
+
+
+@pytest.fixture
+def case():
+    post = Post()
+    cfg = dict(tools={"post": post}, governance_engine=Governance(),
+               checkpoint_store=InMemoryCheckpointStore(), idempotency_store=InMemoryIdempotencyStore())
+    flags = {"fresh": True, "confirmed": True}
+    binding = Binding(Flow(), {"amount": int},
+                      lambda who, action, p: who == (OWNER if action == "request" else REVIEWER),
+                      lambda *a: flags["fresh"], lambda *_: "stable-key",
+                      lambda *_: flags["confirmed"], 30)
+    proposal = Proposal("adjust", "v1", {
+        "amount": ArgumentSource(SourceKind.READ, "ledger", "a", time.time(), "v1", 42)})
+    digest = operation_digest(OWNER, "adjust", "v1", proposal.facts)
+    return Dispatcher({"adjust": binding}, cfg), proposal, digest, post, flags
+
+
+def test_pause_resume_once(case):
+    d, p, digest, post, flags = case
+    result = d.submit(OWNER, p)
+    assert result.status == Status.PENDING and not post.calls
+    checkpoint = result.checkpoint_id
+    for user in (OWNER, Identity("b", "reviewer"), Identity("a", "other")):
+        with pytest.raises(PermissionError):
+            d.decide(user, checkpoint, approve=True, reviewed_digest=digest)
+    with pytest.raises(PermissionError):
+        d.decide(REVIEWER, checkpoint, approve=True, reviewed_digest="forged")
+    flags["fresh"] = False
+    with pytest.raises(PermissionError):
+        d.decide(REVIEWER, checkpoint, approve=True, reviewed_digest=digest)
+    assert not post.calls
+    flags["fresh"] = True
+    assert d.decide(REVIEWER, checkpoint, approve=True, reviewed_digest=digest).status == Status.CONFIRMED
+    with pytest.raises(PermissionError):
+        d.decide(REVIEWER, checkpoint, approve=True, reviewed_digest=digest)
+    d.submit(OWNER, p)
+    assert post.calls == [("a", "stable-key", {"amount": 42})]
+
+
+def test_forged_proposal_and_rejection(case):
+    d, p, digest, post, flags = case
+    with pytest.raises(PermissionError):
+        d.submit(OWNER, replace(p, operation="other"))
+    result = d.submit(OWNER, p)
+    assert d.decide(REVIEWER, result.checkpoint_id, approve=False, reviewed_digest=digest).status == Status.REFUSED
+    assert not post.calls
+
+
+def test_unverified_write_is_unknown(case):
+    d, p, digest, post, flags = case
+    flags["confirmed"] = False
+    cp = d.submit(OWNER, p).checkpoint_id
+    assert d.decide(REVIEWER, cp, approve=True, reviewed_digest=digest).status == Status.UNKNOWN
+    assert len(post.calls) == 1
+
+
+def test_changed_checkpoint_never_executes(case):
+    dispatcher, p, digest, post, _ = case
+    cid = dispatcher.submit(OWNER, p).checkpoint_id
+    store = dispatcher.config["checkpoint_store"]
+    checkpoint = store.load(cid, tenant_id="a")
+    checkpoint["state"]["arguments"]["amount"] = 99
+    store.save(checkpoint)
+    with pytest.raises(PermissionError):
+        dispatcher.decide(REVIEWER, cid, approve=True, reviewed_digest=digest)
+    assert not post.calls
+
+
+def test_approval_governance_is_mandatory(case):
+    dispatcher, *_ = case
+    with pytest.raises(ValueError):
+        Dispatcher(dispatcher.registry, dict(dispatcher.config, governance_engine=None))
