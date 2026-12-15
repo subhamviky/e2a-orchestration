@@ -1,6 +1,6 @@
 # E2A orchestration
 
-Optional Python extension for [E2A v1.12.0](https://github.com/subhamviky/e2a-framework/tree/v1.12.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service.
+Optional Python extension for [E2A v1.13.0](https://github.com/subhamviky/e2a-framework/tree/v1.13.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service.
 
 ## Install and verify
 
@@ -13,7 +13,7 @@ python -I -m pytest -q tests
 python -m e2a.conformance --strict --quiet e2a_orchestration
 ```
 
-The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. No separate graph or remote checkpointer is configured. Managed providers is optional and its v1.11.0 framework pin conflicts with R1. Do not override the resolver to install that combination.
+The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. No separate graph or remote checkpointer is configured. Managed providers v0.2.3 is optional and shares the E2A v1.13.0 pin used by orchestration v0.1.1.
 
 ## Read-only integration
 
@@ -48,6 +48,6 @@ def investigate(identity, services, policy, question):
 
 ## Release scope
 
-This candidate uses simulated inference and local stores. No live provider validation, price benchmark or financial deployment is claimed. Roll back by disabling the optional consumer path and restoring the prior verified dependencies. Retain claims, approvals and history.
+The offline acceptance tests use simulated inference and local stores. No live provider validation, price benchmark or financial deployment is claimed. Roll back by disabling the optional consumer path and restoring the prior verified dependencies. Retain claims, approvals and history.
 
 Licensed under [Apache-2.0](LICENSE).
