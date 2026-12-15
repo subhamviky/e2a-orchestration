@@ -1,0 +1,53 @@
+# E2A orchestration
+
+Optional Python extension for [E2A v1.12.0](https://github.com/subhamviky/e2a-framework/tree/v1.12.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service.
+
+## Install and verify
+
+Use Python 3.12 and Git in a clean virtual environment.
+
+```sh
+python -m pip install '.[adaptive,test]'
+python -m pip check
+python -I -m pytest -q tests
+python -m e2a.conformance --strict --quiet e2a_orchestration
+```
+
+The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. No separate graph or remote checkpointer is configured. Managed providers is optional and its v1.11.0 framework pin conflicts with R1. Do not override the resolver to install that combination.
+
+## Read-only integration
+
+For a runnable offline example see [the scripted model and tool round trips](tests/test_runtime.py). Create one agent per turn. Share the trusted native E2A service and its admission controls across turns.
+
+```python
+from e2a_orchestration.adaptive.agents import AdaptiveEvidenceAgent
+from e2a_orchestration.adaptive.middleware import Prices
+from e2a_orchestration.tools.governed_tools import Read
+
+def investigate(identity, services, policy, question):
+    agent = AdaptiveEvidenceAgent(
+        identity=identity, config=services,
+        reads={"lookup": Read("Read one allowed record", policy.project)},
+        authorize=policy.can_read, redact=policy.redact,
+        evaluate=policy.verify_answer,
+        prices=Prices(per_token=policy.max_micros_per_token),
+    )
+    return agent.investigate(question)["response"]["text"]
+```
+
+- Resolve identity and entitlements at ingress. Bind services, prices and policy in trusted application code. The model sees one string argument named `query`. Authorize each record using the identity, tool name and arguments. Apply tenant filters at the data source. Project and redact before returning any evidence. The retrieval adapter calls a synchronous E2A pipeline through a worker thread. A running synchronous read may finish after cancellation, so enforce backend timeouts too.
+- The agent calls inherited `BaseAgent.run`. It plans in `_prepare`, then reserves an additional model call for ordinary E2A synthesis and evaluation. Require an application evaluator that checks citations and rejects unverified material claims even when no tool was selected. Do not expose raw diagnostic state, trajectories or prompts. Keep external tracing disabled unless independently approved and sanitized.
+- Only unary text, canonical tool calls and standalone Pydantic JSON output are supported. Streaming is disabled and unsupported options fail closed. Transport retries, semantic caching and model fallback routes are disabled for the turn. Keep tool schemas and evidence small. Set `adaptive_*` limits through E2A. Model reservations use serialized input bytes, a configurable framing allowance and a hard output cap. Validate those ceilings with the provider tokenizer and rates before live use. Costs are conservative reservations in millionths of USD. Supply zero only for known free calls. Missing usage refuses the answer.
+- Use `conversation.converse` with an authorized E2A store and current visibility predicate. It selects up to four messages, trims each to 512 characters and appends one redacted read-only exchange with compare-and-append. A concurrent turn may consume inference before losing the version race. Never replay an effect to repair history.
+
+## Proposal and decision boundary
+
+[Dispatcher tests](tests/test_dispatch.py) demonstrate a governed pause, approval, rejection and recovery. The caller must independently resolve a candidate operation and exact typed facts from authorized evidence. Never deserialize a model response directly into a trusted proposal. Bind only vetted workflows that use declared material steps, an enforced approval stage, stable claim keys and authoritative readback. The application must verify source versions, recheck live requester and approver permission, and condition the write on the revision at commit.
+
+`Dispatcher.submit` supplies the canonical digest, source facts and business arguments to `BaseWorkflow.execute`. E2A owns the claim and checkpoint. For pending operations show the exact persisted operation to a second authorized person. Pass that reviewed digest and the verified decider to `Dispatcher.decide`. It verifies the checkpoint and resumes the original workflow. A successful write requires independent readback before reporting confirmation. Reconcile unknown results through the system of record. Never rerun planning or issue a new key for recovery. Production use requires trusted durable, tenant-isolated checkpoint and idempotency stores.
+
+## Release scope
+
+This candidate uses simulated inference and local stores. No live provider validation, price benchmark or financial deployment is claimed. Roll back by disabling the optional consumer path and restoring the prior verified dependencies. Retain claims, approvals and history.
+
+Licensed under [Apache-2.0](LICENSE).
