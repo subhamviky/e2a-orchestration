@@ -1,4 +1,5 @@
 """A single turn owns its accounting, including the evaluated synthesis."""
+from contextlib import contextmanager
 from dataclasses import dataclass
 import json
 import math
@@ -22,10 +23,15 @@ class Prices:
 
 
 class Turn:
-    def __init__(self, ctx, prices: Prices):
-        self.ctx = ctx
+    def __init__(self, ctx, prices: Prices, *, budget=None):
+        if budget is not None and not isinstance(budget, TurnBudget):
+            raise TypeError("expected a trusted E2A turn budget")
         self.prices = prices
-        self.budget = TurnBudget(dict(ctx.settings), deadline=ctx.deadline)
+        self.budget = budget if budget is not None else TurnBudget(dict(ctx.settings), deadline=ctx.deadline)
+        deadline = self.budget.deadline
+        if ctx.deadline is not None and ctx.deadline.remaining() < deadline.remaining():
+            deadline = ctx.deadline
+        self.ctx = ctx.child(deadline=deadline, idempotency_key=None)
         self.depth = 0
         self.tokens = 0
         self.cost = 0
@@ -33,15 +39,18 @@ class Turn:
         self.failed = False
         self.evidence = []
 
+    @contextmanager
     def reserve(self, messages, tools):
+        self.ctx.deadline.check()
         self.depth += 1
         bound = len(json.dumps([messages, tools], ensure_ascii=False).encode())
         self.bound = bound + self.prices.framing_tokens + self.prices.output_tokens
-        return self.budget.reserve("model", depth=self.depth, tokens=self.bound,
-                                   cost_micros=self.bound * self.prices.per_token)
+        with self.budget.reserve("model", depth=self.depth, tokens=self.bound,
+                                 cost_micros=self.bound * self.prices.per_token):
+            yield self.ctx.deadline
 
     def account(self, result):
-        self.budget.deadline.check()
+        self.ctx.deadline.check()
         if result.get("status") != "SUCCESS" or not result.get("physical_success") or result.get("truncated"):
             raise PermissionError("inference failed, refused or truncated")
         usage = result.get("usage") or {}
