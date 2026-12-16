@@ -1,6 +1,6 @@
 # E2A orchestration
 
-Optional Python extension for [E2A v1.14.0](https://github.com/subhamviky/e2a-framework/tree/v1.14.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service.
+Optional Python extension for [E2A v1.15.0](https://github.com/subhamviky/e2a-framework/tree/v1.15.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service.
 
 ## Install and verify
 
@@ -13,7 +13,7 @@ python -I -m pytest -q tests
 python -m e2a.conformance --strict --quiet e2a_orchestration
 ```
 
-The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. No separate graph or remote checkpointer is configured. Orchestration v0.2.0 and managed providers v0.2.4 both use the E2A v1.14.0 core source. If using cloud adapters, pin the adapters subdirectory at the same E2A tag. Managed-provider CI verifies the combined Gemini and adaptive extras with offline transport.
+The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. No separate graph or remote checkpointer is configured. Orchestration v0.3.0 pins the E2A v1.15.0 core source. If using cloud adapters, use the adapters subdirectory at the same E2A tag. The previously verified managed-provider set is orchestration v0.2.0 with E2A v1.14.0 and managed providers v0.2.4. Keep those pins together until a provider release aligns with E2A v1.15.0.
 
 ## Read-only integration
 
@@ -39,6 +39,48 @@ def investigate(identity, services, policy, question):
 - The agent calls inherited `BaseAgent.run`. It plans in `_prepare` and by default reserves an additional model call for synthesis. [Prepared-answer reuse](#optional-prepared-answer-reuse) can skip that call while retaining evaluation. Require an application evaluator that checks citations and rejects unverified material claims even when no tool was selected. Do not expose raw diagnostic state, trajectories or prompts. Keep external tracing disabled unless independently approved and sanitized.
 - Only unary text, canonical tool calls and standalone Pydantic JSON output are supported. Streaming is disabled and unsupported options fail closed. Transport retries, semantic caching and model fallback routes are disabled for the turn. Keep tool schemas and evidence small. Set `adaptive_*` limits through E2A. Model reservations use serialized input bytes, a configurable framing allowance and a hard output cap. Validate those ceilings with the provider tokenizer and rates before live use. Costs are conservative reservations in millionths of USD. Supply zero only for known free calls. Missing usage refuses the answer.
 - Use `conversation.converse` with an authorized E2A store and current visibility predicate. It selects up to four messages, trims each to 512 characters and appends one redacted read-only exchange with compare-and-append. A concurrent turn may consume inference before losing the version race. Never replay an effect to repair history.
+
+## Typed logical capability tools
+
+Use a `LogicalRead` when a registered E2A capability owns implementation
+selection. Add it to the agent's `reads` mapping under a model-safe tool name.
+Supply explicit trusted grants and a projection that returns text from the
+validated business output. Use the existing `Read` descriptor for legacy
+one-string tools.
+
+```python
+from e2a_orchestration.tools.governed_tools import LogicalRead
+
+reads = {
+    "lookup": LogicalRead(
+        registry, "finance.lookup", 1,
+        granted_implementations=frozenset({"finance.specialist", "finance.direct"}),
+        project=lambda body: body["summary"],
+    ),
+}
+```
+
+The model sees one schema per logical capability version. The core validates
+the original JSON arguments and selects the authorized binding. Logical tool
+names must be unique across the agent's registered reads and existing tool
+configuration. The projection receives only the validated output body. The
+model receives bounded redacted text and the logical capability version.
+Implementation IDs, transport responses and internal execution details stay
+inside trusted code. Capability results are untrusted evidence.
+
+The adaptive loop uses the same request-scoped ledger for parent model
+requests, logical reads and local specialists. The core owns accounting for
+each logical dispatch and charges delegated specialist calls separately from
+leaf I/O. The existing `adaptive_usage.reserved` field reports aggregate
+reservations. `tokens` and `cost_ceiling_micros` describe the parent adaptive
+model calls. To join an existing trusted request, pass both `ctx` and
+`budget` to `investigate`. The effective deadline is the earlier one and the
+read-only path clears any inherited effect key. The initial local specialist
+seam supports deterministic or bounded E2A model specialists. Stateful adaptive
+agents are used as the entry point for the evidence loop.
+
+Rollback by replacing the opt-in logical read descriptors with the previous
+registered reads or by restoring the previously verified release pins together.
 
 ## Proposal and decision boundary
 
