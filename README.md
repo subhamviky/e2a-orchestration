@@ -13,7 +13,7 @@ python -I -m pytest -q tests
 python -m e2a.conformance --strict --quiet e2a_orchestration
 ```
 
-The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. No separate graph or remote checkpointer is configured. Managed providers v0.2.3 pins E2A v1.13.0. Use it with orchestration v0.1.1 until a provider release shares the E2A v1.14.0 pin.
+The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. No separate graph or remote checkpointer is configured. Orchestration v0.2.0 and managed providers v0.2.4 both use the E2A v1.14.0 core source. If using cloud adapters, pin the adapters subdirectory at the same E2A tag. Managed-provider CI verifies the combined Gemini and adaptive extras with offline transport.
 
 ## Read-only integration
 
@@ -36,7 +36,7 @@ def investigate(identity, services, policy, question):
 ```
 
 - Resolve identity and entitlements at ingress. Bind services, prices and policy in trusted application code. The model sees one string argument named `query`. Authorize each record using the identity, tool name and arguments. Apply tenant filters at the data source. Project and redact before returning any evidence. The retrieval adapter calls a synchronous E2A pipeline through a worker thread. A running synchronous read may finish after cancellation, so enforce backend timeouts too.
-- The agent calls inherited `BaseAgent.run`. It plans in `_prepare`, then reserves an additional model call for ordinary E2A synthesis and evaluation. Require an application evaluator that checks citations and rejects unverified material claims even when no tool was selected. Do not expose raw diagnostic state, trajectories or prompts. Keep external tracing disabled unless independently approved and sanitized.
+- The agent calls inherited `BaseAgent.run`. It plans in `_prepare` and by default reserves an additional model call for synthesis. [Prepared-answer reuse](#optional-prepared-answer-reuse) can skip that call while retaining evaluation. Require an application evaluator that checks citations and rejects unverified material claims even when no tool was selected. Do not expose raw diagnostic state, trajectories or prompts. Keep external tracing disabled unless independently approved and sanitized.
 - Only unary text, canonical tool calls and standalone Pydantic JSON output are supported. Streaming is disabled and unsupported options fail closed. Transport retries, semantic caching and model fallback routes are disabled for the turn. Keep tool schemas and evidence small. Set `adaptive_*` limits through E2A. Model reservations use serialized input bytes, a configurable framing allowance and a hard output cap. Validate those ceilings with the provider tokenizer and rates before live use. Costs are conservative reservations in millionths of USD. Supply zero only for known free calls. Missing usage refuses the answer.
 - Use `conversation.converse` with an authorized E2A store and current visibility predicate. It selects up to four messages, trims each to 512 characters and appends one redacted read-only exchange with compare-and-append. A concurrent turn may consume inference before losing the version race. Never replay an effect to repair history.
 
