@@ -1,6 +1,6 @@
 # E2A orchestration
 
-Optional Python extension for [E2A v1.13.0](https://github.com/subhamviky/e2a-framework/tree/v1.13.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service.
+Optional Python extension for [E2A v1.14.0](https://github.com/subhamviky/e2a-framework/tree/v1.14.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service.
 
 ## Install and verify
 
@@ -13,7 +13,7 @@ python -I -m pytest -q tests
 python -m e2a.conformance --strict --quiet e2a_orchestration
 ```
 
-The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. No separate graph or remote checkpointer is configured. Managed providers v0.2.3 is optional and shares the E2A v1.13.0 pin used by orchestration v0.1.1.
+The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. No separate graph or remote checkpointer is configured. Managed providers v0.2.3 pins E2A v1.13.0. Use it with orchestration v0.1.1 until a provider release shares the E2A v1.14.0 pin.
 
 ## Read-only integration
 
@@ -51,3 +51,18 @@ def investigate(identity, services, policy, question):
 The offline acceptance tests use simulated inference and local stores. No live provider validation, price benchmark or financial deployment is claimed. Roll back by disabling the optional consumer path and restoring the prior verified dependencies. Retain claims, approvals and history.
 
 Licensed under [Apache-2.0](LICENSE).
+
+### Optional prepared answer reuse
+
+Set `reuse_prepared_answer=True` when constructing a read-only
+`AdaptiveEvidenceAgent` to evaluate the completed answer from governed
+preparation using the E2A v1.14.0 lifecycle. The default still performs a
+separate synthesis call. Reuse applies the same evidence evaluator, redaction,
+deadline and fallback checks. The governed model adapter accounts for the
+prepared answer as it runs.
+
+Offline fixtures with zero, one and two reads produced the same verified answer
+with 2 to 1, 3 to 2 and 4 to 3 model calls respectively. The paired tests check
+usage, scoped reads and evidence redaction. Separate tests check empty,
+unverified and refused results. These scripted fixtures do not establish
+production quality, cost or latency.

@@ -39,7 +39,7 @@ def call(name="lookup", i="one", **extra):
     return [{"id": i, "name": name, "arguments": {"query": "owned", **extra}}]
 
 
-def agent(replies, tools=None, authorize=lambda *a: True, **cfg):
+def agent(replies, tools=None, authorize=lambda *a: True, *, reuse_prepared_answer=False, **cfg):
     model = Model(replies)
     if tools is None:
         tools = {"lookup": Reader()}
@@ -47,7 +47,8 @@ def agent(replies, tools=None, authorize=lambda *a: True, **cfg):
         identity=Identity("tenant", "user"), config=dict(llm_service=model, tools=tools, **cfg),
         reads={k: Read("search authorized records", lambda result: result["body"]) for k in tools},
         authorize=authorize, redact=lambda t: t.replace("secret", "***"),
-        evaluate=lambda text, facts: text == "answer", prices=Prices(0))
+        evaluate=lambda text, facts: text == "answer", prices=Prices(0),
+        reuse_prepared_answer=reuse_prepared_answer)
 
 
 @pytest.mark.parametrize("names", [[], ["lookup"], ["policy", "lookup"]])
@@ -248,3 +249,34 @@ def test_followup_uses_only_selected_history_and_appends_redacted_turn():
     third = agent(["draft", "answer"])
     converse(store, "c", 2, "m3", "more", third, visible=lambda *_: False)
     assert "reference" not in third.config["llm_service"].calls[0][0][-1]["content"]
+
+
+
+@pytest.mark.parametrize("names", [[], ["lookup"], ["policy", "lookup"]])
+def test_reuse_matches_synthesis_and_charges_each_call_once(names):
+    results = []
+    for reuse in (False, True):
+        replies = [call(name, str(i)) for i, name in enumerate(names)] + ["answer"]
+        if not reuse:
+            replies.append("answer")
+        a = agent(replies, tools={name: Reader() for name in names},
+                  reuse_prepared_answer=reuse, adaptive_tokens=20000)
+        result = a.investigate("question")
+        assert result["evaluation"] == "ACCEPTED"
+        assert len(result["evidence"]) == len(names)
+        assert all("secret" not in str(fact) for fact in result["evidence"])
+        calls = len(a.config["llm_service"].calls)
+        assert calls == len(names) + (1 if reuse else 2)
+        assert result["adaptive_usage"]["tokens"] == calls * 15
+        assert sum(len(tool.calls) for tool in a.config["tools"].values()) == len(names)
+        results.append(result["response"]["text"])
+    assert results == ["answer", "answer"]
+
+
+@pytest.mark.parametrize("reply", ["unverified", "", {"text": "refused", "stop_reason": "refusal"}])
+def test_reuse_fails_closed_without_additional_inference(reply):
+    a = agent([reply], reuse_prepared_answer=True, adaptive_tokens=20000)
+    result = a.investigate("question")
+    assert result["evaluation"] == "FALLBACK"
+    assert result["response"]["degraded"]
+    assert len(a.config["llm_service"].calls) == 1

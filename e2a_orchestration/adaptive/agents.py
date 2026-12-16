@@ -2,9 +2,9 @@
 import json
 from threading import Lock
 
-from e2a import BaseAgent, RequestContext, run_sync, scoped_config
+from e2a import BaseAgent, PreparedResponse, RequestContext, run_sync, scoped_config
 from langchain.agents import create_agent
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage
 
 from .chat_model import GovernedChatModel
 from .middleware import Turn
@@ -16,7 +16,8 @@ REFUSED = {"text": "Unable to verify this request.", "degraded": True}
 
 
 class AdaptiveEvidenceAgent(BaseAgent):
-    def __init__(self, *, identity, config, reads, authorize, redact, evaluate, prices):
+    def __init__(self, *, identity, config, reads, authorize, redact, evaluate, prices,
+                 reuse_prepared_answer=False):
         if not identity.tenant_id or not identity.subject:
             raise PermissionError("trusted identity required")
         self.identity, self.authorize = identity, authorize
@@ -26,6 +27,9 @@ class AdaptiveEvidenceAgent(BaseAgent):
         self.config = dict(config, scopes={}, enable_semantic_cache=False, enable_context_caching=False,
                            dlp_enabled=True, retries=0,
                            model_routes=[], llm_max_retries=0, max_output_tokens=prices.output_tokens)
+        if type(reuse_prepared_answer) is not bool:
+            raise TypeError("reuse_prepared_answer must be a bool")
+        self.reuse_prepared_answer = reuse_prepared_answer
         self.prices = prices
         self.turn = None
 
@@ -61,7 +65,10 @@ class AdaptiveEvidenceAgent(BaseAgent):
             c.tenant_id == self.identity.tenant_id and self.authorize(self.identity, name, args) is True))
         tools = [wrap(name, spec, scoped, turn, self.redact) for name, spec in self.reads.items()]
         model = GovernedChatModel(service=self.config["llm_service"], settings=self.config, turn=turn)
-        graph = create_agent(model, tools=tools, system_prompt=POLICY)
+        policy = POLICY
+        if self.reuse_prepared_answer:
+            policy += " Answer only from verified evidence."
+        graph = create_agent(model, tools=tools, system_prompt=policy)
         prompt = json.dumps({"question": state["query"], "history": state["history"]})
         answer = run_sync(graph.ainvoke(
             {"messages": [HumanMessage(content=prompt)]},
@@ -70,10 +77,18 @@ class AdaptiveEvidenceAgent(BaseAgent):
         if turn.failed or any(getattr(m, "status", None) == "error" for m in answer["messages"]):
             raise PermissionError("read failed")
         state["cumulative_tokens_used"] = turn.tokens
-        state["draft"] = self.redact(answer["messages"][-1].content)
+        final = answer["messages"][-1]
+        if self.reuse_prepared_answer and (
+            not isinstance(final, AIMessage) or final.tool_calls or final.invalid_tool_calls
+            or not isinstance(final.content, str) or not final.content.strip()
+        ):
+            raise PermissionError("no completed text answer to evaluate")
+        state["draft"] = self.redact(final.content)
         state["evidence"] = list(turn.evidence)
 
     def _build_messages(self, state, ctx):
+        if self.reuse_prepared_answer:
+            return PreparedResponse(state["draft"])
         messages = [{"role": "system", "content": POLICY + " Answer only from verified evidence."},
                     {"role": "user", "content": json.dumps({k: state[k] for k in
                                                            ("query", "draft", "evidence")})}]
@@ -82,7 +97,10 @@ class AdaptiveEvidenceAgent(BaseAgent):
             return messages
 
     def _evaluate_output(self, response, state, ctx):
-        self.turn.account(response)
+        if not self.reuse_prepared_answer:
+            self.turn.account(response)
+        else:
+            self.turn.budget.deadline.check()
         if response.get("tool_calls") or self.evaluate(response["text"], tuple(self.turn.evidence)) is not True:
             raise PermissionError("answer not verified")
         response["text"] = self.redact(response["text"])
