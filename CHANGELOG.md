@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.4.0
+
+- Pin released E2A v1.17.0. Classifier-enabled routers now require a positive confidence floor on every binding. See the [migration note](https://github.com/subhamviky/e2a-framework/blob/v1.17.0/docs/capability-declarations.md#migrate-classifier-routes-to-v1170).
+- Let trusted hosts share local turn admission across store wrappers via a stable namespace.
+- Check compatibility with E2A main in CI alongside the released dependency set.
+
 ## v0.3.2
 
 - Pin released E2A v1.16.1 and expose its opt-in future observation tolerance per trusted workflow binding.
