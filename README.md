@@ -2,7 +2,7 @@
 
 Optional Python extension for [E2A v1.17.0](https://github.com/subhamviky/e2a-framework/tree/v1.17.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service.
 
-For a business-oriented walkthrough of how applications consume these contracts (AdaptiveEvidenceAgent, GovernedChatModel, RetrievalTool, LogicalRead, Dispatcher), see the [Framework tour](https://enterprise-agentic-showcase-cvbpnzmp8t3d5r8s8eoz7j.streamlit.app/developer-studio) in the enterprise-agentic-showcase. It is read-only and does not run the frameworks.
+For a business-oriented walkthrough of how applications consume these contracts (AdaptiveEvidenceAgent, GovernedChatModel, RetrievalTool, LogicalRead, Dispatcher), see the [Framework-family tour](https://enterprise-agentic-showcase-cvbpnzmp8t3d5r8s8eoz7j.streamlit.app/developer-studio) in the enterprise-agentic-showcase. It is read-only and does not run the frameworks.
 
 ## Install and verify
 
