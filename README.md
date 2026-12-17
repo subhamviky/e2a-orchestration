@@ -116,3 +116,13 @@ with 2 to 1, 3 to 2 and 4 to 3 model calls respectively. The paired tests check
 usage, scoped reads and evidence redaction. Separate tests check empty,
 unverified and refused results. These scripted fixtures do not establish
 production quality, cost or latency.
+
+### Offline evidence budget check
+
+The scripted invoice and settlement fixture in [runtime tests](tests/test_runtime.py)
+passes with two reads and four model calls. A third read leaves no call for final
+synthesis at the same four-call limit, so the turn returns the evaluated fallback.
+The fixture raises the token allowance to isolate the call limit. It checks evidence
+delivery and bounded behavior with scripted replies. Live answer quality, latency
+and cost require a separate evaluation. Use the existing budget settings when an
+application has verified that a larger allowance is justified.

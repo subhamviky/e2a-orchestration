@@ -314,3 +314,31 @@ def test_concurrent_local_turn_is_rejected_before_inference_and_can_retry():
 
     answer = converse(store, "c", 0, "two", "q", second, visible=lambda *_: True)
     assert answer.verified and answer.version == 1
+
+
+@pytest.mark.parametrize("hops,expected", [(2, "ACCEPTED"), (3, "FALLBACK")])
+def test_scripted_multi_hop_evidence_at_default_model_budget(hops, expected):
+    class LinkedReads(Reader):
+        async def execute(self, payload, config, ctx, **kwargs):
+            query = payload["query"]
+            self.calls.append((ctx.tenant_id, payload))
+            return {"physical_success": True, "body": {
+                "invoice": "invoice points to settlement-17",
+                "settlement-17": "settlement-17 confirms 950 and points to ledger-23",
+                "ledger-23": "ledger-23 confirms currency USD",
+            }[query]}
+
+    reader = LinkedReads()
+    hops_requested = ["invoice", "settlement-17", "ledger-23"][:hops]
+    replies = [
+        [{"id": str(i), "name": "lookup", "arguments": {"query": query}}]
+        for i, query in enumerate(hops_requested)
+    ] + ["draft", "answer"]
+    a = agent(replies, {"lookup": reader}, adaptive_tokens=20000)
+    result = a.investigate("Follow the invoice to the authorized settlement evidence")
+    assert result["evaluation"] == expected
+    assert [payload["query"] for _, payload in reader.calls] == hops_requested
+    calls = a.config["llm_service"].calls
+    assert len(calls) == 4
+    assert "settlement-17" in calls[1][0][-1]["content"]
+    assert "950" in calls[2][0][-1]["content"]
