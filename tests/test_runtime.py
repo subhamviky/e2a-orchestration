@@ -282,7 +282,8 @@ def test_reuse_fails_closed_without_additional_inference(reply):
     assert len(a.config["llm_service"].calls) == 1
 
 
-def test_concurrent_local_turn_is_rejected_before_inference_and_can_retry():
+@pytest.mark.parametrize("shared_namespace", [False, True])
+def test_concurrent_local_turn_is_rejected_before_inference_and_can_retry(shared_namespace):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
@@ -292,6 +293,12 @@ def test_concurrent_local_turn_is_rejected_before_inference_and_can_retry():
     store = InMemoryConversationStore(retention_seconds=60, redact=str)
     first, second = agent([]), agent(["draft", "answer"])
     store.create(first.identity, "c", participants={"user"})
+    class StoreView:
+        load = staticmethod(store.load)
+        compare_and_append = staticmethod(store.compare_and_append)
+
+    other_store = StoreView() if shared_namespace else store
+    namespace = {"store_namespace": "fixture-db/conversations"} if shared_namespace else {}
     started, release = Event(), Event()
 
     def fail_after_admission(*args, **kwargs):
@@ -301,18 +308,18 @@ def test_concurrent_local_turn_is_rejected_before_inference_and_can_retry():
 
     first.investigate = fail_after_admission
     with ThreadPoolExecutor(max_workers=1) as pool:
-        running = pool.submit(converse, store, "c", 0, "one", "q", first, visible=lambda *_: True)
+        running = pool.submit(converse, store, "c", 0, "one", "q", first, visible=lambda *_: True, **namespace)
         try:
             assert started.wait(5)
             with pytest.raises(ConversationConflict, match="active turn"):
-                converse(store, "c", 0, "two", "q", second, visible=lambda *_: True)
+                converse(other_store, "c", 0, "two", "q", second, visible=lambda *_: True, **namespace)
             assert not second.config["llm_service"].calls
         finally:
             release.set()
         with pytest.raises(RuntimeError, match="fixture failure"):
             running.result(timeout=5)
 
-    answer = converse(store, "c", 0, "two", "q", second, visible=lambda *_: True)
+    answer = converse(other_store, "c", 0, "two", "q", second, visible=lambda *_: True, **namespace)
     assert answer.verified and answer.version == 1
 
 

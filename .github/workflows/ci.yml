@@ -16,3 +16,18 @@ jobs:
       - run: pip check
       - run: python -m e2a.conformance --strict --quiet e2a_orchestration
       - run: python -I -m pytest -q tests
+  core-main-compatibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install the released dependency set
+        run: python -m pip install '.[adaptive,test]'
+      - name: Test current core main in this CI job only
+        run: |
+          python -m pip install --force-reinstall --no-deps 'e2a-framework @ git+https://github.com/subhamviky/e2a-framework.git@main'
+          python -m pip check
+          python -m e2a.conformance --strict --quiet e2a_orchestration
+          python -I -m pytest -q tests

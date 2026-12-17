@@ -16,11 +16,14 @@ class Answer:
     verified: bool
 
 
-def converse(store, conversation_id, expected_version, turn_id, question, agent, *, visible):
+def converse(store, conversation_id, expected_version, turn_id, question, agent, *, visible, store_namespace=None):
     """Use one CAS append per read-only turn. Reject races instead of overwriting."""
     who = agent.identity
     store.load(who, conversation_id)  # Authorize before exposing admission state.
-    key = (id(store), who.tenant_id, conversation_id)
+    if store_namespace is not None and (type(store_namespace) is not str or not store_namespace.strip()):
+        raise ValueError("store_namespace must be a non-empty host-configured string")
+    store_key = id(store) if store_namespace is None else store_namespace
+    key = (store_key, who.tenant_id, conversation_id)
     with _ADMISSION_LOCK:
         if key in _ACTIVE_TURNS:
             raise ConversationConflict("conversation already has an active turn")
