@@ -40,6 +40,7 @@ class Binding:
     effect_key: Callable
     readback: Callable
     max_age: float
+    future_skew_seconds: float = 0
 
 
 class Dispatcher:
@@ -66,7 +67,8 @@ class Dispatcher:
                 type(f.value) is not binding.schema[k] for k, f in proposal.facts.items()):
             raise ValueError("operation schema mismatch")
         values = verify_approval(digest, who, op, proposal.revision, proposal.facts,
-                                 max_age=binding.max_age, current=binding.current)
+                                 max_age=binding.max_age, current=binding.current,
+                                 future_skew_seconds=binding.future_skew_seconds)
         return binding, values
 
     @staticmethod

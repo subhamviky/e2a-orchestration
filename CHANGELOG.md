@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.3.2
+
+- Pin released E2A v1.16.1 and expose its opt-in future observation tolerance per trusted workflow binding.
 
 - Reject competing local conversation turns before inference and release admission on every exit.
 
