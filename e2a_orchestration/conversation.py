@@ -1,7 +1,12 @@
 """Read-only turns use the caller's E2A history. No graph checkpoint store."""
 from dataclasses import dataclass
+from threading import Lock
 
 from e2a import ConversationMessage, ConversationConflict
+
+
+_ACTIVE_TURNS = set()
+_ADMISSION_LOCK = Lock()
 
 
 @dataclass(frozen=True)
@@ -13,6 +18,21 @@ class Answer:
 
 def converse(store, conversation_id, expected_version, turn_id, question, agent, *, visible):
     """Use one CAS append per read-only turn. Reject races instead of overwriting."""
+    who = agent.identity
+    store.load(who, conversation_id)  # Authorize before exposing admission state.
+    key = (id(store), who.tenant_id, conversation_id)
+    with _ADMISSION_LOCK:
+        if key in _ACTIVE_TURNS:
+            raise ConversationConflict("conversation already has an active turn")
+        _ACTIVE_TURNS.add(key)
+    try:
+        return _run_turn(store, conversation_id, expected_version, turn_id, question, agent, visible)
+    finally:
+        with _ADMISSION_LOCK:
+            _ACTIVE_TURNS.remove(key)
+
+
+def _run_turn(store, conversation_id, expected_version, turn_id, question, agent, visible):
     who = agent.identity
     history = store.load(who, conversation_id)
     if (history.version != expected_version or not turn_id

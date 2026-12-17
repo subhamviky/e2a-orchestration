@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Reject competing local conversation turns before inference and release admission on every exit.
+
 ## v0.3.1
 
 - Pin released E2A v1.16.0 and verify standalone and adaptive installs.
