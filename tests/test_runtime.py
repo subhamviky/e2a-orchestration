@@ -280,3 +280,37 @@ def test_reuse_fails_closed_without_additional_inference(reply):
     assert result["evaluation"] == "FALLBACK"
     assert result["response"]["degraded"]
     assert len(a.config["llm_service"].calls) == 1
+
+
+def test_concurrent_local_turn_is_rejected_before_inference_and_can_retry():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from e2a import ConversationConflict, InMemoryConversationStore
+    from e2a_orchestration.conversation import converse
+
+    store = InMemoryConversationStore(retention_seconds=60, redact=str)
+    first, second = agent([]), agent(["draft", "answer"])
+    store.create(first.identity, "c", participants={"user"})
+    started, release = Event(), Event()
+
+    def fail_after_admission(*args, **kwargs):
+        started.set()
+        assert release.wait(5)
+        raise RuntimeError("fixture failure")
+
+    first.investigate = fail_after_admission
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        running = pool.submit(converse, store, "c", 0, "one", "q", first, visible=lambda *_: True)
+        try:
+            assert started.wait(5)
+            with pytest.raises(ConversationConflict, match="active turn"):
+                converse(store, "c", 0, "two", "q", second, visible=lambda *_: True)
+            assert not second.config["llm_service"].calls
+        finally:
+            release.set()
+        with pytest.raises(RuntimeError, match="fixture failure"):
+            running.result(timeout=5)
+
+    answer = converse(store, "c", 0, "two", "q", second, visible=lambda *_: True)
+    assert answer.verified and answer.version == 1
