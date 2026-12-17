@@ -13,7 +13,7 @@ python -I -m pytest -q tests
 python -m e2a.conformance --strict --quiet e2a_orchestration
 ```
 
-The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. No separate graph or remote checkpointer is configured. Orchestration v0.3.0 pins the E2A v1.15.0 core source. If using cloud adapters, use the adapters subdirectory at the same E2A tag. The previously verified managed-provider set is orchestration v0.2.0 with E2A v1.14.0 and managed providers v0.2.4. Keep those pins together until a provider release aligns with E2A v1.15.0.
+The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. No separate graph or remote checkpointer is configured. Orchestration v0.3.0 pins the E2A v1.15.0 core source. If using cloud adapters, use the adapters subdirectory at the same E2A tag. Managed Providers v0.2.5 uses the same core and adapter source. Its compatibility CI exercises the combined optional Gemini and adaptive extras on offline transport. The earlier verified combination is orchestration v0.2.0, E2A v1.14.0 and managed providers v0.2.4.
 
 ## Read-only integration
 
@@ -78,6 +78,14 @@ model calls. To join an existing trusted request, pass both `ctx` and
 read-only path clears any inherited effect key. The initial local specialist
 seam supports deterministic or bounded E2A model specialists. Stateful adaptive
 agents are used as the entry point for the evidence loop.
+
+The `GovernedChatModel` facade uses async unary inference through an E2A
+provider service on the bridge. It rejects `DelegatedRuntime`. Managed-agent
+sessions and peer handoff are outside this read loop. The current RAG
+integration is [RetrievalTool](e2a_orchestration/tools/retrieval.py), which
+wraps the E2A pipeline behind scoped reads. A custom graph step is conditional
+on a workload that needs explicit graph state or recovery beyond the existing
+agent loop and BaseWorkflow.
 
 Rollback by replacing the opt-in logical read descriptors with the previous
 registered reads or by restoring the previously verified release pins together.
