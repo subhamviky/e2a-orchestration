@@ -118,3 +118,26 @@ def test_approval_governance_is_mandatory(case):
     dispatcher, *_ = case
     with pytest.raises(ValueError):
         Dispatcher(dispatcher.registry, dict(dispatcher.config, governance_engine=None))
+
+
+def test_trusted_clock_skew_applies_to_submit_and_approval(case, monkeypatch):
+    from types import SimpleNamespace
+    import e2a.provenance
+
+    dispatcher, proposal, _, post, flags = case
+    now = proposal.facts["amount"].observed_at
+    monkeypatch.setattr(e2a.provenance, "time", SimpleNamespace(time=lambda: now))
+    proposal = replace(proposal, facts={"amount": replace(proposal.facts["amount"], observed_at=now + 2)})
+    digest = operation_digest(OWNER, proposal.operation, proposal.revision, proposal.facts)
+    with pytest.raises(PermissionError, match="future observation"):
+        dispatcher.submit(OWNER, proposal)
+
+    binding = replace(dispatcher.registry["adjust"], future_skew_seconds=2)
+    tolerant = Dispatcher({"adjust": binding}, dispatcher.config)
+    pending = tolerant.submit(OWNER, proposal)
+    assert pending.status == Status.PENDING
+    flags["fresh"] = False
+    with pytest.raises(PermissionError, match="unauthorized evidence"):
+        tolerant.decide(REVIEWER, pending.checkpoint_id, approve=True, reviewed_digest=digest)
+    flags["fresh"] = True
+    assert tolerant.decide(REVIEWER, pending.checkpoint_id, approve=True, reviewed_digest=digest).status == Status.CONFIRMED
