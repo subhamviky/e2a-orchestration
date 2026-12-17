@@ -1,6 +1,6 @@
 # E2A orchestration
 
-Optional Python extension for [E2A v1.15.0](https://github.com/subhamviky/e2a-framework/tree/v1.15.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service.
+Optional Python extension for [E2A v1.16.0](https://github.com/subhamviky/e2a-framework/tree/v1.16.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service.
 
 ## Install and verify
 
@@ -13,7 +13,7 @@ python -I -m pytest -q tests
 python -m e2a.conformance --strict --quiet e2a_orchestration
 ```
 
-The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. No separate graph or remote checkpointer is configured. Orchestration v0.3.0 pins the E2A v1.15.0 core source. If using cloud adapters, use the adapters subdirectory at the same E2A tag. Managed Providers v0.2.5 uses the same core and adapter source. Its compatibility CI exercises the combined optional Gemini and adaptive extras on offline transport. The earlier verified combination is orchestration v0.2.0, E2A v1.14.0 and managed providers v0.2.4.
+The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. No separate graph or remote checkpointer is configured. Orchestration v0.3.1 pins the E2A v1.16.0 core source. If using cloud adapters, use the adapters subdirectory at the same E2A tag. For the previously verified managed-provider combination, use orchestration v0.3.0 and managed providers v0.2.5 with E2A v1.15.0. A managed-provider combination on v1.16.0 requires matching released pins and combined offline CI.
 
 ## Read-only integration
 

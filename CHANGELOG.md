@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.3.1
+
+- Pin released E2A v1.16.0 and verify standalone and adaptive installs.
+- Include delegation-scope diagnostics and runtime boundary documentation.
+
 ## v0.3.0
 
 - Expose typed logical capability reads backed by E2A v1.15.0.
