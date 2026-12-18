@@ -138,3 +138,18 @@ default and candidate limits. Record model and provider versions, exact
 grounded facts, unsupported claims, fallback status, model calls, token usage,
 latency and estimated cost. Publish results beside this fixture before
 changing defaults. Live measurements remain pending.
+
+## Ownership of conversation state and delegated work
+
+The conversation adapter persists authorized dialogue and retention metadata.
+The application owns authoritative records, specification versions and tool
+grants. The governed workflow owns claims, approval and checkpoint state. A
+conversation reference to a run or proposed action is navigation context.
+
+The optional agent runs a bounded LangChain evidence loop using the native
+E2A inference lifecycle. LangGraph is part of the standard agent internals.
+Locally delegated specialists share trusted identity and a turn ledger.
+REST and MCP can carry governed tool reads. Remote specialist transport,
+peer hand-off and A2A protocol interoperability remain deferred.
+
+[Core capability and migration contracts](https://github.com/subhamviky/e2a-framework/blob/v1.17.0/docs/capability-declarations.md)
