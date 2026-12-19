@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.1
+
+- Pin released E2A v1.18.0. No orchestration behavior change. v0.4.0 remains the pin for E2A v1.17.0.
+
 ## v0.4.0
 
 - Pin released E2A v1.17.0. Classifier-enabled routers now require a positive confidence floor on every binding. See the [migration note](https://github.com/subhamviky/e2a-framework/blob/v1.17.0/docs/capability-declarations.md#migrate-classifier-routes-to-v1170).
