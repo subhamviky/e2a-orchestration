@@ -1,5 +1,7 @@
 # E2A orchestration
 
+**Related concrete-agent implementation reference:** [Business case, use cases, HLD/LLD, security, tests and evidence limits](https://github.com/subhamviky/e2a-managed-providers/blob/main/docs/design/CONCRETE_AGENTS_DESIGN.md). The concrete-agent examples show application-level specialist routing, model/tool loops and A2A/MCP integration seams; they do not imply the orchestration extension is exercised by every example.
+
 Optional Python extension for [E2A v1.18.0](https://github.com/subhamviky/e2a-framework/tree/v1.18.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service.
 
 For a business-oriented walkthrough of how applications consume these contracts (AdaptiveEvidenceAgent, GovernedChatModel, RetrievalTool, LogicalRead, Dispatcher), see the [E2A & A2C Developer Studio](https://enterprise-agentic-showcase-cvbpnzmp8t3d5r8s8eoz7j.streamlit.app/developer-studio) in the enterprise-agentic-showcase. It is read-only and does not run the frameworks.
