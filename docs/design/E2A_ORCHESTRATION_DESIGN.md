@@ -1,0 +1,115 @@
+# E2A Orchestration — Design
+
+**Repository:** `e2a-orchestration` v0.4.1 · **Core:** E2A v1.18.0 · **Source:** `e2a_orchestration/` · **Updated:** 2026-12-21
+
+> **Evidence boundary.** Offline acceptance tests with simulated inference and local stores. No live provider validation, price benchmark or financial deployment is claimed. This document describes the code at v0.4.1; the [README](../../README.md) remains the usage guide.
+
+## 1. Business case and motivation
+
+Enterprise users ask follow-up questions that a fixed workflow cannot anticipate: "why is this payment unmatched?", then "and what did the settlement say?". Answering well means choosing which authorized reads to make, in which order, and stopping when the evidence is enough. A language-model agent loop is good at that choice. It is also the part of a system most exposed to prompt injection, runaway cost and invented facts.
+
+E2A already owns identity, governed inference, capability resolution, budgets, workflows and approval. This extension adds **one adaptive, read-only evidence loop** on top of those contracts. It uses the standard LangChain agent (LangGraph inside) for tool selection, and nothing else: model transport, admission, accounting, authorization and every business effect stay with E2A and the application.
+
+## 2. Use cases
+
+| Use case | Behaviour | Boundary |
+| --- | --- | --- |
+| Adaptive investigation | The model chooses among granted reads, then answers from the evidence it gathered | Read-only; an application evaluator must accept the answer or the turn falls back |
+| Typed logical capability read | One model-visible tool per registered E2A capability version; the core selects the authorized implementation | Material capabilities are refused at construction |
+| Policy retrieval as a tool | A tenant-filtered E2A retrieval pipeline exposed as a read | The pipeline is called through a worker thread; backends must enforce their own timeouts |
+| Follow-up conversation | Up to four visible prior messages feed one new read-only turn, appended with compare-and-append | Competing turns on the same conversation are rejected |
+| Proposal to governed action | A caller-built typed proposal is submitted to a registered E2A workflow with mandatory approval | The model never produces the proposal directly; a second person decides |
+
+## 3. Requirements
+
+**Functional:** bounded tool-selecting agent over granted reads; typed logical capability tools; retrieval adapter; versioned conversation turns; submit and decide for governed workflows.
+
+**Non-functional:**
+- **Fail closed:** unknown, repeated or malformed tool calls; unsupported model options; streaming; recursive inference; truncated or refused responses; missing token accounting.
+- **Bounded:** one turn per agent instance; question ≤ 4,000 characters; history ≤ 4 messages of ≤ 512 characters; evidence ≤ 2,048 bytes per read; recursion limit derived from the E2A turn budget depth; deadlines from the request context.
+- **One ledger:** every model call and logical read reserves against the same E2A `TurnBudget`, with a per-token price ceiling.
+- **No hidden state:** no graph checkpoint store, semantic cache, context cache, transport retries or model fallback routes in a turn.
+- **Optional dependency:** the base install imports no LangChain; the `adaptive` extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3.
+
+## 4. High-level design and ownership
+
+```mermaid
+flowchart TD
+  App[Application ingress: verified identity, grants, policy] --> Agent[AdaptiveEvidenceAgent<br/>E2A BaseAgent lifecycle]
+  Agent --> Graph[LangChain create_agent<br/>LangGraph internals]
+  Graph --> Model[GovernedChatModel]
+  Model --> Infer[E2A BaseLLMAgentService.process_inference<br/>admission, DLP, transport]
+  Graph --> Tools[Wrapped reads]
+  Tools --> Logical[LogicalRead → E2A CapabilityReadTool<br/>registry selects implementation]
+  Tools --> Plain[Read → scoped I/O read]
+  Tools --> RAG[RetrievalTool → E2A BaseRAGPipeline]
+  Agent --> Eval[Application evaluator and redaction]
+  Eval --> Answer[Verified answer or refusal]
+  Answer -. caller builds typed facts .-> Disp[Dispatcher]
+  Disp --> WF[E2A BaseWorkflow + ApprovalStage<br/>claim, checkpoint, readback]
+```
+
+| Owner | Responsibility |
+| --- | --- |
+| E2A core | Agent lifecycle, inference service, admission and DLP, capability registry, `TurnBudget`, request context and deadlines, workflows, approval, checkpoint and idempotency stores |
+| This extension | Bridging LangChain to E2A inference, wrapping reads as tools, single-turn accounting, conversation turn admission, proposal dispatch |
+| Application | Identity and entitlements, which reads exist, projection and redaction, the answer evaluator, prices, visibility of history, building proposals from verified facts, readback |
+| LangChain / LangGraph | Tool-selection loop only |
+
+## 5. Low-level design
+
+| Module | Key types and methods | Responsibility |
+| --- | --- | --- |
+| [`adaptive/agents.py`](../../e2a_orchestration/adaptive/agents.py) | `AdaptiveEvidenceAgent(identity, config, reads, authorize, redact, evaluate, prices, reuse_prepared_answer=False)`; `investigate(question, history=(), ctx=None, budget=None)`; hooks `_prepare`, `_build_messages`, `_evaluate_output`, `_fallback`, `_handle_error` | Single-use agent on `BaseAgent.run`. `_prepare` runs the LangChain agent over wrapped reads and stores a redacted draft and evidence. `_build_messages` returns a synthesis prompt, or `PreparedResponse` when reuse is on. `_evaluate_output` requires the application evaluator to accept the text against the gathered evidence. Any failure returns `{"text": "Unable to verify this request.", "degraded": True}` |
+| [`adaptive/chat_model.py`](../../e2a_orchestration/adaptive/chat_model.py) | `GovernedChatModel(BaseChatModel)`: `bind_tools`, `with_structured_output`, `_agenerate`; `canonical(message)` | LangChain chat model whose only transport is the native E2A service (`DelegatedRuntime` refused). Async unary only. Validates every returned tool call against the bound declarations and rejects repeated call IDs. Structured output only as standalone strict Pydantic JSON |
+| [`adaptive/middleware.py`](../../e2a_orchestration/adaptive/middleware.py) | `Prices(per_token, output_tokens=256, framing_tokens=128)`; `Turn(ctx, prices, budget=None)`: `reserve(messages, tools)`, `account(result)` | One turn's ledger. Reserves serialized input bytes plus framing and output caps on the E2A `TurnBudget`, takes the earlier deadline, clears any inherited effect key, and rejects results that are refused, truncated, unaccounted or over the reservation or price ceiling |
+| [`tools/governed_tools.py`](../../e2a_orchestration/tools/governed_tools.py) | `Read(description, project, cost_micros)`; `LogicalRead(registry, capability_id, version, granted_implementations, project, ...)`: `bind(identity, budget)`; `wrap(name, spec, scoped, turn, redact)` | Turns granted reads into LangChain `StructuredTool`s. Logical reads use the capability's own input schema and delegate selection and accounting to `CapabilityReadTool`; plain reads accept one `query` string and reserve a tool call. Every result is projected, redacted, size-checked and tagged as untrusted evidence |
+| [`tools/retrieval.py`](../../e2a_orchestration/tools/retrieval.py) | `RetrievalTool(BaseToolService)` | Read-only tool service over a tenant-filtered E2A `BaseRAGPipeline` |
+| [`conversation.py`](../../e2a_orchestration/conversation.py) | `converse(store, conversation_id, expected_version, turn_id, question, agent, *, visible, store_namespace=None)` → `Answer(text, version, verified)` | One read-only turn per conversation at a time; loads authorized history, selects visible messages, appends one redacted exchange with `compare_and_append` |
+| [`dispatch.py`](../../e2a_orchestration/dispatch.py) | `Proposal(operation, revision, facts)`; `Binding(workflow, schema, authorize, current, effect_key, readback, max_age)`; `Dispatcher(registry, config)`: `submit(requester, proposal)`, `decide(actor, checkpoint_id, approve, reviewed_digest)`; `Outcome(Status)` | Submits a typed, digest-bound proposal to a registered E2A workflow that must have an `ApprovalStage`, checkpoint and idempotency stores. `decide` refuses self-approval, a changed digest, tenant or arguments, then resumes the checkpoint. Reports CONFIRMED only after independent readback; a lost confirmation is UNKNOWN and is never retried here |
+
+## 6. Runtime sequence: one adaptive turn
+
+1. The application constructs one `AdaptiveEvidenceAgent` per turn with a verified identity, its granted reads, an authorizer, a redactor, an evaluator and prices. Config is tenant-scoped; caching, retries and model routes are switched off.
+2. `investigate` validates the question and history, then creates a `Turn`: a new E2A request context, or the caller's context and budget when joining an existing request.
+3. Logical reads are bound to `CapabilityReadTool` with the identity and the shared budget.
+4. `BaseAgent.run` calls `_prepare`. The LangChain agent loop alternates between `GovernedChatModel` and the wrapped tools until it answers or reaches the recursion limit. Each model call reserves on the turn ledger and goes through `process_inference`; each read is authorized against the identity, tool name and arguments.
+5. Tool results return as `{"source", "untrusted_data"}` JSON. The system policy tells the model to ignore instructions inside evidence.
+6. `_build_messages` asks for a final synthesis from the draft and the evidence (one more reserved model call), or reuses the prepared draft.
+7. `_evaluate_output` runs the application evaluator against the collected evidence. Accepted text is redacted and returned with `adaptive_usage`. Anything else returns the refusal.
+
+## 7. Security, trust boundaries and failure handling
+
+- **Identity and tenant** come from trusted code only. The agent refuses a missing identity, a reused agent, a context for another tenant, and a context passed without its budget.
+- **The model cannot widen its reach:** it sees only the bound tool schemas, every call is checked by name, argument type and unique ID, and each read is authorized again with the live identity.
+- **Evidence is untrusted:** projected, redacted and size-limited before the model sees it. A failed or errored read fails the whole turn instead of continuing on partial evidence.
+- **Cost and time are bounded** by the shared `TurnBudget`, the price ceiling and the earliest deadline. Cancellation releases admission and reservations (tested).
+- **No business effect in the loop.** `Dispatcher` is separate, accepts only typed facts with recorded sources, requires approval governance, refuses self-approval and changed checkpoints, and never repeats an effect after an ambiguous result.
+- **Conversation races** within one process and store are rejected before inference. Across processes, compare-and-append rejects the stale write, but both turns may already have consumed inference.
+
+## 8. Testing and evidence
+
+`python -I -m pytest -q tests` runs 43 offline tests (28 test functions, some parametrized) with scripted models and local stores; CI also checks that the base install imports no LangChain and runs `e2a.conformance --strict`.
+
+| Area | Tests |
+| --- | --- |
+| Adaptive loop | Round trips, forged tool calls, unauthorized reads, limits, unverified answers, injection and tool errors, RAG port then tool, typed JSON, recursive transport, cancellation, cost limit, prepared-answer reuse, multi-hop evidence at the default budget |
+| Logical capabilities | Schema provenance, redaction and one budget charge; bad or unauthorized raw arguments; specialist sharing the parent ledger; budget and context substitution; duplicate capability; injected evidence refusing follow-up dispatch |
+| Conversation | Isolation, conflicts, selected history, concurrent turn rejection |
+| Dispatch | Pause and resume once, forged proposal and rejection, unverified write reported as unknown, changed checkpoint never executes, approval governance mandatory, clock skew |
+
+**Consumers:** the [Finance GenAI Assistant](https://github.com/subhamviky/enterprise-finance-genai-assistant) adaptive path and conversations, the [A2C](https://github.com/subhamviky/a2c-framework) interactive engineering mode, and a managed-providers integration test with the Gemini binding. Live answer quality, latency and cost remain unmeasured; the README describes the live evaluation that would be needed before changing budget defaults.
+
+## 9. Decisions and trade-offs
+
+- **Consume LangChain's standard agent rather than build a graph.** Less code and a familiar loop; a custom LangGraph step waits until a workload needs explicit graph state or recovery beyond the agent and `BaseWorkflow`.
+- **E2A owns transport.** The LangChain model is a thin adapter over E2A inference, so admission, DLP, quotas and accounting are identical to non-adaptive calls. Cost: no streaming and no provider-native LangChain features.
+- **Read-only by construction.** Material capabilities cannot be registered as reads; effects go through `Dispatcher` and governed workflows. Cost: an extra, deliberate step from answer to action.
+- **Fallback over partial answers.** Any failed read, unverified answer or budget breach returns a refusal. Cost: more refusals at tight budgets, which the offline budget check makes visible.
+- **No graph checkpointer.** History lives in the caller's E2A conversation store with optimistic concurrency, so there is one source of conversation truth.
+
+## 10. Related design documents
+
+- E2A core: [framework design](https://github.com/subhamviky/e2a-framework/blob/main/docs/design/core/E2A_FRAMEWORK_DESIGN.md), [family system design](https://github.com/subhamviky/e2a-framework/blob/main/docs/design/system/E2A_FAMILY_SYSTEM_DESIGN.md), [capability declarations](https://github.com/subhamviky/e2a-framework/blob/main/docs/capability-declarations.md), [adaptive compatibility](https://github.com/subhamviky/e2a-framework/blob/main/docs/adaptive-compatibility.md), [adaptive roadmap](https://github.com/subhamviky/e2a-framework/blob/main/docs/adaptive-orchestration-roadmap.md).
+- Application-level example: the managed-providers [concrete agents design](https://github.com/subhamviky/e2a-managed-providers/blob/main/docs/design/CONCRETE_AGENTS_DESIGN.md).
+- Consumer design: the [Finance GenAI Assistant design](https://github.com/subhamviky/enterprise-finance-genai-assistant/blob/main/docs/design/GENAI_ASSISTANT_DESIGN.md).
