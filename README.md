@@ -4,9 +4,38 @@
 
 **Design:** [business case, HLD, LLD, runtime sequence, trust boundaries and tests](docs/design/E2A_ORCHESTRATION_DESIGN.md) · [PDF](docs/design/E2A_Orchestration_Design.pdf)
 
-Optional Python extension for [E2A v1.18.0](https://github.com/subhamviky/e2a-framework/tree/v1.18.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service.
+Optional Python extension for [E2A v1.18.0](https://github.com/subhamviky/e2a-framework/tree/v1.18.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service. [The challenges it handles, at a glance](#challenges-handled-at-a-glance).
 
 For a business-oriented walkthrough of how applications consume these contracts (AdaptiveEvidenceAgent, GovernedChatModel, RetrievalTool, LogicalRead, Dispatcher), see the [Agent Framework Studio](https://enterprise-agentic-showcase-cvbpnzmp8t3d5r8s8eoz7j.streamlit.app/framework-studio) in the enterprise-agentic-showcase. It is read-only and does not run the frameworks.
+
+## Challenges handled at a glance
+
+**E2A orchestration is E2A's extension for adaptive, read-only agent turns.** The model chooses which granted reads to make; E2A's budgets, identity and governance bound each turn; and only a registered E2A workflow, after approval, can act on what the model proposes. It inherits the core's controls ([E2A's table](https://github.com/subhamviky/e2a-framework#challenges-handled-at-a-glance)) and adds these. Each row links the tests that exercise it; the [design document, Appendix A](docs/design/E2A_ORCHESTRATION_DESIGN.md#appendix-a-challenges-handled-traceability) traces each row to its specification.
+
+| # | Challenge | How it is handled | Proof |
+|---|---|---|---|
+| | **Distributed-system challenges (deterministic)** | | |
+| A1 | Two turns on one conversation at once | `converse` appends with compare-and-append on the expected version; a competing turn gets `ConversationConflict` before any inference and can retry | [test_runtime](tests/test_runtime.py) |
+| A2 | A cancelled turn holding capacity | Cancellation releases the admission permit and the budget reservation (`Turn.reserve`) | [test_runtime](tests/test_runtime.py) |
+| A3 | A wait or crash between proposal and action | `Dispatcher.submit` pauses in E2A's checkpoint (`PENDING`); `decide` resumes it once | [test_dispatch](tests/test_dispatch.py) |
+| A4 | A write that cannot be confirmed | `Status.UNKNOWN`: not reported as success and not retried | [test_dispatch](tests/test_dispatch.py) |
+| A5 | A tampered pending operation | Changed persisted arguments never execute | [test_dispatch](tests/test_dispatch.py) |
+| A6 | Another tenant or a non-participant reading a conversation | `PermissionError` from `converse` | [test_runtime](tests/test_runtime.py) |
+| A7 | Re-entrant model calls | A transport that calls the model again is refused | [test_runtime](tests/test_runtime.py) |
+| | **AI-specific challenges (probabilistic)** | | |
+| B1 | The model invents a tool or its arguments | Forged calls and arguments that fail the typed schema never run; the turn falls back | [test_runtime](tests/test_runtime.py), [test_logical_capabilities](tests/test_logical_capabilities.py) |
+| B2 | The model reaches a write | Material capabilities are refused at construction; unauthorized reads are refused (`LogicalRead`, `RetrievalTool`) | [test_runtime](tests/test_runtime.py) |
+| B3 | Injection in tool results | Evidence that carries instructions ends the turn in its fallback, with no further model call | [test_runtime](tests/test_runtime.py), [test_logical_capabilities](tests/test_logical_capabilities.py) |
+| B4 | Runaway loops and cost | Limits on tokens, model calls, depth, seconds, tool calls and cost (`TurnBudget`, `Prices`); a delegated specialist shares the parent's ledger | [test_runtime](tests/test_runtime.py), [test_logical_capabilities](tests/test_logical_capabilities.py) |
+| B5 | An unverified or refused answer | The application's evaluator decides; otherwise the response is degraded or the turn falls back | [test_runtime](tests/test_runtime.py) |
+| B6 | Malformed structured output | `GovernedChatModel.with_structured_output` validates against the schema; a mismatch fails | [test_runtime](tests/test_runtime.py) |
+| B7 | Sensitive data in follow-ups | Only history the caller marks visible is used, and it is redacted | [test_runtime](tests/test_runtime.py) |
+| | **Where they meet: the model proposes, a governed workflow acts** | | |
+| C1 | A model proposal acting directly | `Dispatcher`: only a registered E2A workflow acts; a proposal whose operation does not match is refused; a rejection posts nothing | [test_dispatch](tests/test_dispatch.py) |
+| C2 | Approval by the wrong person, or of something else | A second authorized reviewer, the exact reviewed digest and fresh facts; the requester cannot approve | [test_dispatch](tests/test_dispatch.py) |
+| C3 | Approval switched off | A `Dispatcher` without a governance engine cannot be built | [test_dispatch](tests/test_dispatch.py) |
+
+Offline tests with simulated inference and local stores; see [Release scope](#release-scope).
 
 ## Install and verify
 
