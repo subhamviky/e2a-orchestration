@@ -1,8 +1,10 @@
 # E2A Orchestration — Design
 
-**Repository:** `e2a-orchestration` v0.4.1 · **Core:** E2A v1.18.0 · **Source:** `e2a_orchestration/` · **Updated:** 2026-12-21
+**Repository:** `e2a-orchestration` v0.4.1 · **Core:** E2A v1.18.0 · **Source:** `e2a_orchestration/` · **Updated:** 2026-12-22 (Appendix A, challenges handled)
 
 > **Evidence boundary.** Offline acceptance tests with simulated inference and local stores. No live provider validation, price benchmark or financial deployment is claimed. This document describes the code at v0.4.1; the [README](../../README.md) remains the usage guide.
+
+**Challenges handled.** [Appendix A](#appendix-a-challenges-handled-traceability) traces each distributed-system and AI-specific challenge this extension handles to its mechanism, section and tests.
 
 ## 1. Business case and motivation
 
@@ -113,3 +115,41 @@ flowchart TD
 - E2A core: [framework design](https://github.com/subhamviky/e2a-framework/blob/main/docs/design/core/E2A_FRAMEWORK_DESIGN.md), [family system design](https://github.com/subhamviky/e2a-framework/blob/main/docs/design/system/E2A_FAMILY_SYSTEM_DESIGN.md), [capability declarations](https://github.com/subhamviky/e2a-framework/blob/main/docs/capability-declarations.md), [adaptive compatibility](https://github.com/subhamviky/e2a-framework/blob/main/docs/adaptive-compatibility.md), [adaptive roadmap](https://github.com/subhamviky/e2a-framework/blob/main/docs/adaptive-orchestration-roadmap.md).
 - Application-level example: the managed-providers [concrete agents design](https://github.com/subhamviky/e2a-managed-providers/blob/main/docs/design/CONCRETE_AGENTS_DESIGN.md).
 - Consumer design: the [Finance GenAI Assistant design](https://github.com/subhamviky/enterprise-finance-genai-assistant/blob/main/docs/design/GENAI_ASSISTANT_DESIGN.md).
+
+## Appendix A. Challenges handled: traceability
+
+The challenges this extension handles on top of E2A's own (E2A design document, Appendix D). Each row gives the mechanism, the section of this document that specifies it, and the tests that exercise it.
+
+**Table A-1 — Distributed-system challenges (deterministic)**
+
+| # | Challenge | Mechanism | Specified in | Proof |
+|---|---|---|---|---|
+| A1 | Two turns on one conversation at once | `converse` appends with compare-and-append on the expected version; a competing turn gets `ConversationConflict` before any inference and can retry | §6, §7 | `tests/test_runtime.py` |
+| A2 | A cancelled turn holding capacity | Cancellation releases the admission permit and the budget reservation (`Turn.reserve`) | §5, §7 | `tests/test_runtime.py` |
+| A3 | A wait or crash between proposal and action | `Dispatcher.submit` pauses in E2A's checkpoint (`PENDING`); `decide` resumes it once | §4, §6 | `tests/test_dispatch.py` |
+| A4 | A write that cannot be confirmed | `Status.UNKNOWN`: not reported as success and not retried | §7 | `tests/test_dispatch.py` |
+| A5 | A tampered pending operation | Changed persisted arguments never execute | §7 | `tests/test_dispatch.py` |
+| A6 | Another tenant or a non-participant reading a conversation | `PermissionError` from `converse` | §7 | `tests/test_runtime.py` |
+| A7 | Re-entrant model calls | A transport that calls the model again is refused | §7 | `tests/test_runtime.py` |
+
+**Table A-2 — AI-specific challenges (probabilistic)**
+
+| # | Challenge | Mechanism | Specified in | Proof |
+|---|---|---|---|---|
+| B1 | The model invents a tool or its arguments | Forged calls and arguments that fail the typed schema never run; the turn falls back | §5, §7 | `tests/test_runtime.py`, `tests/test_logical_capabilities.py` |
+| B2 | The model reaches a write | Material capabilities are refused at construction; unauthorized reads are refused (`LogicalRead`, `RetrievalTool`) | §4, §5 | `tests/test_runtime.py` |
+| B3 | Injection in tool results | Evidence that carries instructions ends the turn in its fallback, with no further model call | §7 | `tests/test_runtime.py`, `tests/test_logical_capabilities.py` |
+| B4 | Runaway loops and cost | Limits on tokens, model calls, depth, seconds, tool calls and cost (`TurnBudget`, `Prices`); a delegated specialist shares the parent's ledger | §5, §6 | `tests/test_runtime.py`, `tests/test_logical_capabilities.py` |
+| B5 | An unverified or refused answer | The application's evaluator decides; otherwise the response is degraded or the turn falls back | §6 | `tests/test_runtime.py` |
+| B6 | Malformed structured output | `GovernedChatModel.with_structured_output` validates against the schema; a mismatch fails | §5 | `tests/test_runtime.py` |
+| B7 | Sensitive data in follow-ups | Only history the caller marks visible is used, and it is redacted | §6, §7 | `tests/test_runtime.py` |
+
+**Table A-3 — Where they meet: the model proposes, a governed workflow acts**
+
+| # | Challenge | Mechanism | Specified in | Proof |
+|---|---|---|---|---|
+| C1 | A model proposal acting directly | `Dispatcher`: only a registered E2A workflow acts; a proposal whose operation does not match is refused; a rejection posts nothing | §4 | `tests/test_dispatch.py` |
+| C2 | Approval by the wrong person, or of something else | A second authorized reviewer, the exact reviewed digest and fresh facts; the requester cannot approve | §4, §7 | `tests/test_dispatch.py` |
+| C3 | Approval switched off | A `Dispatcher` without a governance engine cannot be built | §4 | `tests/test_dispatch.py` |
+
+Evidence level: offline tests with simulated inference and local stores, as the evidence boundary at the top of this document states.
