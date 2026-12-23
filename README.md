@@ -8,6 +8,8 @@ Optional Python extension for [E2A v1.18.0](https://github.com/subhamviky/e2a-fr
 
 For a business-oriented walkthrough of how applications consume these contracts (AdaptiveEvidenceAgent, GovernedChatModel, RetrievalTool, LogicalRead, Dispatcher), see the [Agent Framework Studio](https://enterprise-agentic-showcase-cvbpnzmp8t3d5r8s8eoz7j.streamlit.app/framework-studio) in the enterprise-agentic-showcase. It is read-only and does not run the frameworks.
 
+<!-- design-docs-link -->**Design documents:** [this repository's design documents, Markdown and PDF](#design-documents) · [every design document across the portfolio](https://github.com/subhamviky/subhamviky/blob/main/DESIGN_DOCUMENTS.md)<!-- /design-docs-link -->
+
 ## Challenges handled at a glance
 
 **E2A orchestration is E2A's extension for adaptive, read-only agent turns.** The model chooses which granted reads to make; E2A's budgets, identity and governance bound each turn; and only a registered E2A workflow, after approval, can act on what the model proposes. It inherits the core's controls ([E2A's table](https://github.com/subhamviky/e2a-framework#challenges-handled-at-a-glance)) and adds these. Each row links the tests that exercise it; the [design document, Appendix A](docs/design/E2A_ORCHESTRATION_DESIGN.md#appendix-a-challenges-handled-traceability) traces each row to its specification.
@@ -186,3 +188,15 @@ REST and MCP can carry governed tool reads. Remote specialist transport,
 peer hand-off and A2A protocol interoperability remain deferred.
 
 [Core capability and migration contracts](https://github.com/subhamviky/e2a-framework/blob/v1.17.0/docs/capability-declarations.md)
+
+<!-- design-docs:begin -->
+## Design documents
+
+Each design document is Markdown here, with a PDF copy to view or download where one exists.
+
+| Document | Read | PDF |
+|---|---|---|
+| E2A orchestration design | [Markdown](docs/design/E2A_ORCHESTRATION_DESIGN.md) | [View](docs/design/E2A_Orchestration_Design.pdf) · [Download](https://github.com/subhamviky/e2a-orchestration/raw/main/docs/design/E2A_Orchestration_Design.pdf) |
+
+Every design document across the portfolio, in one table: [design document index](https://github.com/subhamviky/subhamviky/blob/main/DESIGN_DOCUMENTS.md).
+<!-- design-docs:end -->
