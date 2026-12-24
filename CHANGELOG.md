@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.4.2
+
+- Pin released E2A v1.20.0, the version the whole family now shares. No orchestration behavior change. v0.4.1 remains the pin for E2A v1.18.0.
+
 ## v0.4.1
 
 - Pin released E2A v1.18.0. No orchestration behavior change. v0.4.0 remains the pin for E2A v1.17.0.
