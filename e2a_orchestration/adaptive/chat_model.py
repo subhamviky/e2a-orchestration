@@ -10,6 +10,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
 _active = ContextVar("e2a_inference", default=False)
+_KEPT = "e2a_provider_data"        # what a provider needs back with a tool result, by call id
 
 
 def canonical(message):
@@ -20,7 +21,9 @@ def canonical(message):
     if role == "tool":
         data["tool_call_id"] = message.tool_call_id
     if role == "assistant" and message.tool_calls:
-        data["tool_calls"] = [dict(id=t["id"], name=t["name"], arguments=t["args"])
+        kept = message.additional_kwargs.get(_KEPT, {})
+        data["tool_calls"] = [dict(id=t["id"], name=t["name"], arguments=t["args"],
+                                   **({"provider_data": kept[t["id"]]} if t["id"] in kept else {}))
                               for t in message.tool_calls]
     return data
 
@@ -73,7 +76,7 @@ class GovernedChatModel(BaseChatModel):
                     bypass_cache=True, model_routes=[], dlp_enabled=True, tenant_id=ctx.tenant_id, correlation_id=ctx.correlation_id,
                     deadline=deadline, tools=tools, agent_name="AdaptiveEvidenceAgent")
                 usage = turn.account(result)
-            calls = []
+            calls, kept = [], {}
             for call in result.get("tool_calls", []):
                 name, identifier = call["name"], call["id"]
                 if (name not in {t["name"] for t in tools} or not isinstance(identifier, str)
@@ -81,12 +84,15 @@ class GovernedChatModel(BaseChatModel):
                     raise PermissionError("unknown or repeated tool call")
                 turn.seen.add(identifier)
                 calls.append(dict(name=name, id=identifier, args=call["arguments"]))
+                if call.get("provider_data"):
+                    kept[identifier] = call["provider_data"]
             if self.response_contract is not None:
                 if not result.get("structured_output_valid") or calls:
                     raise ValueError("invalid structured response")
             elif result.get("structured_output") is not None:
                 raise ValueError("unnegotiated structured response")
             answer = AIMessage(content=result.get("text", ""), tool_calls=calls, usage_metadata=usage,
+                               additional_kwargs={_KEPT: kept} if kept else {},
                                response_metadata={"stop_reason": result.get("stop_reason")})
             return ChatResult(generations=[ChatGeneration(message=answer)])
         finally:

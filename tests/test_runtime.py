@@ -66,6 +66,19 @@ def test_roundtrip(names):
         assert "secret" not in messages[-1]["content"]
 
 
+def test_what_the_provider_needs_back_returns_with_its_call():
+    kept = {"provider": "google", "turn": [{"call": "one", "signature": "c2ln"}, {"call": "two"}]}
+    first = call(i="one") + call(i="two")
+    first[0]["provider_data"] = kept
+    reply = {"text": "", "tool_calls": first, "usage": {"input_tokens": 12, "output_tokens": 3}}
+    a = agent([reply, "draft", "answer"], adaptive_tokens=20000)
+    result = a.investigate("question")
+    assert result["evaluation"] == "ACCEPTED", result.get("failure")
+    said = next(m for m in a.config["llm_service"].calls[1][0] if m["role"] == "assistant")
+    assert said["tool_calls"][0]["provider_data"] == kept
+    assert "provider_data" not in said["tool_calls"][1]
+
+
 @pytest.mark.parametrize("bad", [call("write"), call(tenant_id="b"), call(credentials="x"),
                                  call(role="admin"), call() + call()])
 def test_forged_calls_never_execute(bad):
