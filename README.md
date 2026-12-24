@@ -1,10 +1,16 @@
 # E2A orchestration
 
+<!-- e2a-docs-link -->
+
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Adaptive agents: guide and samples](https://subhamviky.github.io/e2a-docs/orchestration/) · [CQRS and adaptive agents manual (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_CQRS_and_Adaptive_Agents_Manual.pdf)
+
+<!-- /e2a-docs-link -->
+
 **Related concrete-agent implementation reference:** [Business case, use cases, HLD/LLD, security, tests and evidence limits](https://github.com/subhamviky/e2a-managed-providers/blob/main/docs/design/CONCRETE_AGENTS_DESIGN.md). The concrete-agent examples show application-level specialist routing, model/tool loops and A2A/MCP integration seams; they do not imply the orchestration extension is exercised by every example.
 
 **Design:** [business case, HLD, LLD, runtime sequence, trust boundaries and tests](docs/design/E2A_ORCHESTRATION_DESIGN.md) · [PDF](docs/design/E2A_Orchestration_Design.pdf)
 
-Optional Python extension for [E2A v1.20.1](https://github.com/subhamviky/e2a-framework/tree/v1.20.1). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service. [The challenges it handles, at a glance](#challenges-handled-at-a-glance).
+Optional Python extension for [E2A v1.20.2](https://github.com/subhamviky/e2a-framework/tree/v1.20.2). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service. [The challenges it handles, at a glance](#challenges-handled-at-a-glance).
 
 For a business-oriented walkthrough of how applications consume these contracts (AdaptiveEvidenceAgent, GovernedChatModel, RetrievalTool, LogicalRead, Dispatcher), see the [Agent Framework Studio](https://enterprise-agentic-showcase-cvbpnzmp8t3d5r8s8eoz7j.streamlit.app/framework-studio) in the enterprise-agentic-showcase. It is read-only and does not run the frameworks.
 
@@ -54,7 +60,7 @@ python -I -m pytest -q tests
 python -m e2a.conformance --strict --quiet e2a_orchestration
 ```
 
-The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. Treat a custom graph step as an on-demand extension when a consumer demonstrates a coordination or recovery requirement beyond the standard adaptive agent and governed workflow. Orchestration v0.4.3 pins the E2A v1.20.1 core source. Orchestration v0.4.1 remains the pin for E2A v1.18.0. Orchestration v0.4.0 remains the pin for E2A v1.17.0. Orchestration v0.3.2 remains available for hosts on E2A v1.16.1. Classifier-enabled hosts should follow the [v1.17.0 migration note](https://github.com/subhamviky/e2a-framework/blob/v1.17.0/docs/capability-declarations.md#migrate-classifier-routes-to-v1170). If using cloud adapters, use the adapters subdirectory at the same E2A tag. Managed providers v0.2.7 and orchestration v0.4.1 pin E2A v1.18.0 and were installed together in the provider Gemini extra job and the finance assistant. Managed providers v0.2.6 and orchestration v0.3.1 remain the pair for E2A v1.16.0. For the earlier verified combination, use orchestration v0.3.0 and managed providers v0.2.5 with E2A v1.15.0.
+The base install includes the dispatcher and conversation helper. The adaptive extra pins LangChain 1.7.0, langchain-core 1.9.5 and LangGraph 1.3.3. LangChain owns its internal graph. Treat a custom graph step as an on-demand extension when a consumer demonstrates a coordination or recovery requirement beyond the standard adaptive agent and governed workflow. Orchestration v0.4.4 pins the E2A v1.20.2 core source. Orchestration v0.4.1 remains the pin for E2A v1.18.0. Orchestration v0.4.0 remains the pin for E2A v1.17.0. Orchestration v0.3.2 remains available for hosts on E2A v1.16.1. Classifier-enabled hosts should follow the [v1.17.0 migration note](https://github.com/subhamviky/e2a-framework/blob/v1.17.0/docs/capability-declarations.md#migrate-classifier-routes-to-v1170). If using cloud adapters, use the adapters subdirectory at the same E2A tag. Managed providers v0.2.7 and orchestration v0.4.1 pin E2A v1.18.0 and were installed together in the provider Gemini extra job and the finance assistant. Managed providers v0.2.6 and orchestration v0.3.1 remain the pair for E2A v1.16.0. For the earlier verified combination, use orchestration v0.3.0 and managed providers v0.2.5 with E2A v1.15.0.
 
 ## Read-only integration
 
