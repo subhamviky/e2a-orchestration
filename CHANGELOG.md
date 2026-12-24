@@ -2,8 +2,8 @@
 
 ## v0.5.2
 
-- **Pin E2A v1.22.0.** No code change here, but the new Core changes behaviour. For an approved change through the dispatcher, the most important points are:
-  - the request needs a requester (`requested_by` or `user_id`), or `decide` is refused;
+- **Pin E2A v1.22.0.** No code change here, but the new Core changes behaviour. The dispatcher already names the requester of a change. In your own workflows, note these points:
+  - a request that can need an approval must name its requester (`requested_by` or `user_id`);
   - one approval covers one posting step;
   - with a `tool_policy`, an agent that it does not name gets no tool.
 
