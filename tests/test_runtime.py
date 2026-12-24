@@ -349,3 +349,36 @@ def test_scripted_multi_hop_evidence_at_default_model_budget(hops, expected):
     assert len(calls) == 4
     assert "settlement-17" in calls[1][0][-1]["content"]
     assert "950" in calls[2][0][-1]["content"]
+
+
+# ---- ORC-002: several reads in one reply
+
+class SlowReader(Reader):
+    running = most = 0
+
+    async def execute(self, payload, config, ctx, **kwargs):
+        import asyncio
+        SlowReader.running += 1
+        SlowReader.most = max(SlowReader.most, SlowReader.running)
+        await asyncio.sleep(0.05)
+        SlowReader.running -= 1
+        return await super().execute(payload, config, ctx, **kwargs)
+
+
+@pytest.mark.parametrize("limit", [1, 2])
+def test_several_reads_in_one_reply_wait_for_their_turn(limit):
+    SlowReader.most = 0
+    reader = SlowReader()
+    a = agent([call(i="one") + call(i="two") + call(i="three"), "draft", "answer"], {"lookup": reader},
+              adaptive_tokens=20000, adaptive_concurrency=limit)
+    result = a.investigate("question")
+    assert result["evaluation"] == "ACCEPTED", result.get("failure")
+    assert len(reader.calls) == 3 and SlowReader.most == limit
+
+
+def test_waiting_reads_still_count_against_the_call_limit():
+    reader = SlowReader()
+    a = agent([call(i="one") + call(i="two"), "draft", "answer"], {"lookup": reader},
+              adaptive_tokens=20000, adaptive_tool_calls=1)
+    assert a.investigate("question")["evaluation"] == "FALLBACK"
+    assert len(reader.calls) == 1

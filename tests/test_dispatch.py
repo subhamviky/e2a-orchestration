@@ -2,7 +2,7 @@ from dataclasses import replace
 import time
 
 import pytest
-from e2a import (ApprovalStage, ArgumentSource, BaseAgent, BaseGovernanceFramework,
+from e2a import (ApprovalStage, ArgumentSource, BaseAgent, BaseGovernanceFramework, GovernanceRefusal,
                  BaseWorkflow, Identity, SourceKind, Step, Steps, operation_digest)
 from e2a_inmemory_adapters import InMemoryCheckpointStore, InMemoryIdempotencyStore
 
@@ -141,3 +141,87 @@ def test_trusted_clock_skew_applies_to_submit_and_approval(case, monkeypatch):
         tolerant.decide(REVIEWER, pending.checkpoint_id, approve=True, reviewed_digest=digest)
     flags["fresh"] = True
     assert tolerant.decide(REVIEWER, pending.checkpoint_id, approve=True, reviewed_digest=digest).status == Status.CONFIRMED
+
+
+# ---- ORC-001: the caller learns what happened to the posting, not how the workflow ended
+
+class Notify(BaseAgent):
+    """The step after the posting; it does what the test asks for."""
+    mode = "refuse"
+
+    def _build_messages(self, state, ctx):
+        return None
+
+    def _act(self, state, ctx, io_modify):
+        if self.mode == "refuse":
+            raise GovernanceRefusal("QUOTA", "notification", "the quota is used up", retryable=True)
+        if self.mode == "fail":
+            raise RuntimeError("mail server down")
+        return [io_modify.call("mail", {})]
+
+
+class PostThenNotify(Flow):
+    def _build_workflow(self, ctx):
+        return Steps(Step("post", Writer(), material=True), Step("notify", Notify()))
+
+    def _handle_error(self, error, state, ctx):
+        state["error"] = str(error)
+
+
+class Refusing(Writer):
+    def _act(self, state, ctx, io_modify):
+        raise GovernanceRefusal("CAPACITY", "capacity", "busy", retryable=True)
+
+
+class RefuseBeforePosting(PostThenNotify):
+    def _build_workflow(self, ctx):
+        return Steps(Step("post", Refusing(), material=True))
+
+
+class LostAnswer(Post):
+    async def execute(self, payload, config, ctx, idempotency_key):
+        self.calls.append((ctx.tenant_id, idempotency_key, payload))
+        return {"physical_success": False, "outcome": "UNKNOWN", "status": "UNKNOWN"}
+
+
+class MailRefused(Post):
+    async def execute(self, payload, config, ctx, idempotency_key):
+        return {"physical_success": False, "outcome": "NOT_COMMITTED"}
+
+
+def approved(case, flow, post=None, **tools):
+    d, p, digest, original, flags = case
+    post = post or original
+    d = Dispatcher({"adjust": replace(d.registry["adjust"], workflow=flow)},
+                   dict(d.config, tools=dict(post=post, **tools)))
+    cp = d.submit(OWNER, p).checkpoint_id
+    return d, d.decide(REVIEWER, cp, approve=True, reviewed_digest=digest).status, post
+
+
+@pytest.mark.parametrize("mode", ["refuse", "fail", "mail"])
+def test_a_later_step_does_not_hide_the_posting(case, monkeypatch, mode):
+    monkeypatch.setattr(Notify, "mode", mode)
+    _, status, post = approved(case, PostThenNotify(), mail=MailRefused())
+    assert status == Status.CONFIRMED and len(post.calls) == 1
+
+
+def test_a_posting_that_the_ledger_does_not_show_stays_unknown(case):
+    case[4]["confirmed"] = False
+    assert approved(case, PostThenNotify())[1] == Status.UNKNOWN
+
+
+def test_an_unknown_posting_is_never_reported_as_refused(case):
+    assert approved(case, PostThenNotify(), LostAnswer())[1] == Status.UNKNOWN
+
+
+def test_a_refusal_before_the_posting_stays_refused(case):
+    _, status, post = approved(case, RefuseBeforePosting())
+    assert status == Status.REFUSED and not post.calls
+
+
+@pytest.mark.parametrize("post", [Post, LostAnswer])
+def test_asking_again_with_facts_read_again_is_not_refused(case, post):
+    d, _, post = approved(case, Flow(), post())
+    again = replace(case[1], facts={"amount": replace(case[1].facts["amount"], observed_at=time.time())})
+    assert d.submit(OWNER, again).status == Status.UNKNOWN
+    assert len(post.calls) == 1

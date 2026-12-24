@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.5.0
+
+The E2A pin stays v1.20.2. E2A v1.21.0 changes only the Java library.
+
+- **The dispatcher reports what happened to the change, not how the workflow ended (ORC-001, #25). Behaviour change.** When a posting went through and a later step was refused, the caller got `REFUSED`, and a user could reasonably start a new request. Now:
+  - when something was sent, the application's `readback` decides: `CONFIRMED` if it finds the change, else `UNKNOWN`. This also holds when a later step was refused, failed or reported its own outcome;
+  - `REFUSED` means that nothing was sent: a rejection, or a refusal before the change;
+  - asking again for the same change with facts that were read again gives `UNKNOWN`, no longer `REFUSED`.
+- **Several reads in one reply wait for their turn (ORC-002, #26).** With the default `adaptive_concurrency` of 1, the second read was refused and the whole turn fell back. The limits on calls, tokens, cost and time still count every read.
+- **An input field that LangChain would replace is refused when the agent is built (ORC-003, #27). Behaviour change.** The value of a field named `config`, `run_manager` or `self` never reached the read. Rename such a field in the capability's input schema.
+
+**Check your code** where it handles `Status.REFUSED` and `Status.UNKNOWN`: for `UNKNOWN`, look in the system of record before you start a new request.
+
 ## v0.4.4
 
 - Pin released E2A v1.20.2, which recognises its own write after a lost database answer. No orchestration code change.

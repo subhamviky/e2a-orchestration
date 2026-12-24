@@ -165,3 +165,30 @@ def test_injected_logical_evidence_refuses_followup_model_dispatch():
     result = adaptive(reading(unsafe), model).investigate("question")
     assert result["evaluation"] == "FALLBACK"
     assert len(model.calls) == 1
+
+
+# ---- ORC-003: names that LangChain keeps for itself
+
+@pytest.mark.parametrize("field", ["config", "run_manager", "callbacks", "self", "tool_call_id", "runtime", "region"])
+def test_a_field_reaches_the_read_or_is_refused_when_the_agent_is_built(field):
+    from pydantic import create_model
+    schema = create_model("Input", __config__=ConfigDict(extra="forbid"), account=(str, ...), **{"value": (str | None, Field(default=None, alias=field))})
+    seen = []
+
+    async def handler(args, ctx):
+        seen.append(args.value)
+        return {"summary": "verified"}
+
+    permit = lambda identity, args: True
+    binding = ImplementationBinding("finance.internal", 1, (1,), "service", "local", "read", 10, handler, permit, cost_micros=0)
+    spec = CapabilitySpec("finance.lookup", 1, "Read one record", schema, Evidence, "read", permit, (binding,))
+    try:
+        read = LogicalRead(CapabilityRegistry([spec]), spec.capability_id, spec.version,
+                           frozenset({binding.implementation_id}), lambda body: body["summary"])
+    except ValueError as refused:
+        assert field in str(refused) and field in {"config", "run_manager", "self"}
+        return
+    a = adaptive(read, Model([[{"id": "once", "name": "lookup", "arguments": {"account": "A", field: "ERP_B"}}], "answer"]))
+    result = a.investigate("question")
+    assert result["evaluation"] == "ACCEPTED", result.get("failure")
+    assert seen == ["ERP_B"]

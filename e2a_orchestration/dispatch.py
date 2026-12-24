@@ -9,6 +9,13 @@ from e2a import (ApprovalStage, BaseGovernanceFramework, ArgumentSource, BaseChe
 
 
 class Status(str, Enum):
+    """What happened to the business change.
+
+    CONFIRMED  the application's readback found it in the system of record
+    PENDING    a second person has to decide
+    REFUSED    nothing was sent: a rejection, or a refusal before the change
+    UNKNOWN    look in the system of record before you start a new request
+    """
     CONFIRMED = "confirmed"
     PENDING = "pending"
     REFUSED = "refused"
@@ -75,14 +82,19 @@ class Dispatcher:
     def _result(result, binding, who, proposal):
         if result.get("status") == "AWAITING_WEBHOOK" and result.get("checkpoint_id"):
             return Outcome(Status.PENDING, result["checkpoint_id"])
-        if result.get("status") in {"REJECTED", "CONFLICT"} or result.get("refusal"):
+        # The change comes before the way the workflow ended: a later step may be refused or fail, and may
+        # overwrite the outcome with its own. So the system of record is asked whenever something was sent.
+        outcome = result.get("outcome")
+        if outcome is None and result.get("status") != "CONFLICT" and (
+                result.get("status") == "REJECTED" or result.get("refusal")):
             return Outcome(Status.REFUSED)
-        if result.get("outcome") == "COMMITTED" and not result.get("failed_keys"):
+        if outcome in {"COMMITTED", "NOT_COMMITTED"}:
             try:
                 if binding.readback(who, proposal, result) is True:
                     return Outcome(Status.CONFIRMED)
             except Exception:
                 pass  # Lost confirmation is ambiguous. Never repeat the effect here.
+        # Also a CONFLICT: the key was used before, with other content or with facts read at another time.
         return Outcome(Status.UNKNOWN)
 
     def submit(self, requester: Identity, proposal: Proposal):

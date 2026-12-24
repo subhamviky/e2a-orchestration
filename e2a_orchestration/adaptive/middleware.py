@@ -1,6 +1,7 @@
 """A single turn owns its accounting, including the evaluated synthesis."""
 from contextlib import contextmanager
 from dataclasses import dataclass
+import asyncio
 import json
 import math
 
@@ -38,6 +39,8 @@ class Turn:
         self.seen = set()
         self.failed = False
         self.evidence = []
+        # Reads that the model asks for in one reply wait here; the budget would refuse the ones over its limit.
+        self.slots = asyncio.Semaphore(self.budget.limits["concurrency"])
 
     @contextmanager
     def reserve(self, messages, tools):
