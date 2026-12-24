@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.5.2
+
+- **Pin E2A v1.22.0.** No code change here, but the new Core changes behaviour. The dispatcher already names the requester of a change. In your own workflows, note these points:
+  - a request that can need an approval must name its requester (`requested_by` or `user_id`);
+  - one approval covers one posting step;
+  - with a `tool_policy`, an agent that it does not name gets no tool.
+
+  Read "To upgrade" in the [E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.22.0/CHANGELOG.md). It installs together with managed providers v0.4.1 and A2C v1.17.0.
+
 ## v0.5.1
 
 - **The adaptive agent returns what a provider needs back with a tool result (ORC-004).** Managed providers v0.4.0 puts Gemini's thought signatures, Claude's thinking blocks and OpenAI's reasoning items on a tool call as `provider_data`. The agent kept only the id, name and arguments, so a Gemini 3 model refused the turn after the first read. The data counts toward the token limit of the turn: if a turn now ends in the fallback, raise `adaptive_tokens`.
