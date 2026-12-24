@@ -10,6 +10,10 @@ from langchain_core.tools import StructuredTool
 from pydantic import BaseModel, ConfigDict, Field
 
 
+# LangChain passes its own values under these names, so a field of the model would be lost.
+RESERVED = frozenset({"config", "run_manager", "self"})
+
+
 class Query(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     query: str = Field(min_length=1, max_length=256)
@@ -37,6 +41,9 @@ class LogicalRead:
         spec = self.registry.get(self.capability_id, self.version)
         if spec.risk == "material" or not callable(self.project):
             raise ValueError("a read-only capability and trusted projection are required")
+        lost = sorted(RESERVED & spec.input_schema.model_json_schema().get("properties", {}).keys())
+        if lost:
+            raise ValueError(f"rename the input field(s) {lost} of {self.capability_id}: LangChain keeps these names for itself")
         if not isinstance(self.granted_implementations, (set, frozenset)):
             raise ValueError("explicit implementation grants required")
         grants = frozenset(self.granted_implementations)
@@ -61,13 +68,12 @@ def wrap(name, spec, scoped, turn, redact):
 
     async def read(**arguments):
         try:
-            if logical:
-                # The core adapter reserves each actual read or delegation on the same ledger.
-                async with asyncio.timeout(turn.ctx.deadline.remaining()):
+            async with asyncio.timeout(turn.ctx.deadline.remaining()), turn.slots:
+                if logical:
+                    # The core adapter reserves each actual read or delegation on the same ledger.
                     result = await scoped.acall(name, arguments)
-            else:
-                with turn.budget.reserve("tool", depth=turn.depth, cost_micros=spec.cost_micros):
-                    async with asyncio.timeout(turn.ctx.deadline.remaining()):
+                else:
+                    with turn.budget.reserve("tool", depth=turn.depth, cost_micros=spec.cost_micros):
                         result = await scoped.acall(name, arguments)
             if not result.get("physical_success"):
                 raise PermissionError("read unavailable")
