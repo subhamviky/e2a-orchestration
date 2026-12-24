@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.5.1
+
+- **The adaptive agent returns what a provider needs back with a tool result (ORC-004).** Managed providers v0.4.0 puts Gemini's thought signatures, Claude's thinking blocks and OpenAI's reasoning items on a tool call as `provider_data`. The agent kept only the id, name and arguments, so a Gemini 3 model refused the turn after the first read. The data counts toward the token limit of the turn: if a turn now ends in the fallback, raise `adaptive_tokens`.
+
 ## v0.5.0
 
 The E2A pin stays v1.20.2. E2A v1.21.0 changes only the Java library.
