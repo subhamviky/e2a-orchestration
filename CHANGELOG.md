@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.4
+
+- Pin released E2A v1.20.2, which recognises its own write after a lost database answer. No orchestration code change.
+- Links to the [documentation website](https://subhamviky.github.io/e2a-docs/) in the README and the design document.
+
 ## v0.4.3
 
 - Pin released E2A v1.20.1, which closes two cases of a repeated posting: a step that fails after its own posting, and a repeat while a workflow waits for an approval. No orchestration code change. v0.4.2 remains the pin for E2A v1.20.0.

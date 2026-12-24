@@ -1,5 +1,9 @@
 # E2A Orchestration — Design
 
+<!-- e2a-docs-link -->
+**Documentation:** [E2A documentation website](https://subhamviky.github.io/e2a-docs/) · [Adaptive agents](https://subhamviky.github.io/e2a-docs/orchestration/) · [CQRS and adaptive agents manual (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_CQRS_and_Adaptive_Agents_Manual.pdf)
+<!-- /e2a-docs-link -->
+
 **Repository:** `e2a-orchestration` v0.4.1 · **Core:** E2A v1.18.0 · **Source:** `e2a_orchestration/` · **Updated:** 2026-12-22 (Appendix A, challenges handled)
 
 > **Evidence boundary.** Offline acceptance tests with simulated inference and local stores. No live provider validation, price benchmark or financial deployment is claimed. This document describes the code at v0.4.1; the [README](../../README.md) remains the usage guide.
