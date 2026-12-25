@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.5.3
+
+- **Pin E2A v1.23.0.** No code change here, but the new Core changes behaviour. In your own workflows, note these points:
+  - a material tool is sent once; set `honours_idempotency_key = True` on a tool whose target recognises a repeated key, and it is retried as before;
+  - the same request, sent again while it waits for approval, keeps its one approval task;
+  - retrieval without an `embedding_model` is an error, unless the index searches by keyword.
+
+  Read "To upgrade" in the [E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.23.0/CHANGELOG.md). It installs together with managed providers v0.5.0 and A2C v1.19.0.
+
 ## v0.5.2
 
 - **Pin E2A v1.22.0.** No code change here, but the new Core changes behaviour. The dispatcher already names the requester of a change. In your own workflows, note these points:
