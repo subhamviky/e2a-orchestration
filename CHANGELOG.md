@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.5.4
+
+- **Pin E2A v1.25.0.** No code change here, but Core v1.24.0 and v1.25.0 change behaviour. In your own workflows, note these points:
+  - the firewall searches every text field for injected instructions; name exceptions with `trusted_fields`;
+  - an agent with a model step needs `_evaluate_output` and `_fallback`;
+  - `retrieve()` refuses an unknown argument, and a filter that the index does not support;
+  - with a bound reranker, the search fetches 20 passages first (`rag_candidates`).
+
+  Read "To upgrade" in the [E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.25.0/CHANGELOG.md). It installs together with managed providers v0.6.0 and A2C v1.20.0.
+
 ## v0.5.3
 
 - **Pin E2A v1.23.0.** No code change here, but the new Core changes behaviour. In your own workflows, note these points:
