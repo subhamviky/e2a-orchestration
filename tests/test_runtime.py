@@ -161,7 +161,7 @@ def test_conversation_isolation_and_conflict():
         other = agent([])
         other.identity = bad
         with pytest.raises(PermissionError):
-            converse(store, "c", 1, "two", "q", other, visible=lambda *_: True)
+            converse(store, "c", 2, "two", "q", other, visible=lambda *_: True)
         assert not other.config["llm_service"].calls
 
 
@@ -256,11 +256,11 @@ def test_followup_uses_only_selected_history_and_appends_redacted_turn():
     store.create(first.identity, "c", participants={"user"})
     converse(store, "c", 0, "m1", "secret reference", first, visible=lambda *_: True)
     second = agent(["draft", "answer"])
-    assert converse(store, "c", 1, "m2", "that one", second, visible=lambda *_: True).version == 2
+    assert converse(store, "c", 2, "m2", "that one", second, visible=lambda *_: True).version == 4
     prompt = second.config["llm_service"].calls[0][0][-1]["content"]
     assert "*** reference" in prompt and "secret" not in prompt
     third = agent(["draft", "answer"])
-    converse(store, "c", 2, "m3", "more", third, visible=lambda *_: False)
+    converse(store, "c", 4, "m3", "more", third, visible=lambda *_: False)
     assert "reference" not in third.config["llm_service"].calls[0][0][-1]["content"]
 
 
@@ -295,8 +295,7 @@ def test_reuse_fails_closed_without_additional_inference(reply):
     assert len(a.config["llm_service"].calls) == 1
 
 
-@pytest.mark.parametrize("shared_namespace", [False, True])
-def test_concurrent_local_turn_is_rejected_before_inference_and_can_retry(shared_namespace):
+def test_a_competing_turn_on_another_instance_is_rejected_before_inference():
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
@@ -306,12 +305,11 @@ def test_concurrent_local_turn_is_rejected_before_inference_and_can_retry(shared
     store = InMemoryConversationStore(retention_seconds=60, redact=str)
     first, second = agent([]), agent(["draft", "answer"])
     store.create(first.identity, "c", participants={"user"})
-    class StoreView:
+
+    class OtherInstance:            # another store object over the same data, as in another process
         load = staticmethod(store.load)
         compare_and_append = staticmethod(store.compare_and_append)
 
-    other_store = StoreView() if shared_namespace else store
-    namespace = {"store_namespace": "fixture-db/conversations"} if shared_namespace else {}
     started, release = Event(), Event()
 
     def fail_after_admission(*args, **kwargs):
@@ -321,19 +319,50 @@ def test_concurrent_local_turn_is_rejected_before_inference_and_can_retry(shared
 
     first.investigate = fail_after_admission
     with ThreadPoolExecutor(max_workers=1) as pool:
-        running = pool.submit(converse, store, "c", 0, "one", "q", first, visible=lambda *_: True, **namespace)
+        running = pool.submit(converse, store, "c", 0, "one", "q", first, visible=lambda *_: True)
         try:
             assert started.wait(5)
-            with pytest.raises(ConversationConflict, match="active turn"):
-                converse(other_store, "c", 0, "two", "q", second, visible=lambda *_: True, **namespace)
+            for version in (0, 1):
+                with pytest.raises(ConversationConflict, match="active turn"):
+                    converse(OtherInstance(), "c", version, "two", "q", second, visible=lambda *_: True)
             assert not second.config["llm_service"].calls
         finally:
             release.set()
         with pytest.raises(RuntimeError, match="fixture failure"):
             running.result(timeout=5)
 
-    answer = converse(other_store, "c", 0, "two", "q", second, visible=lambda *_: True, **namespace)
-    assert answer.verified and answer.version == 1
+    version = store.load(first.identity, "c").version
+    with pytest.raises(ConversationConflict, match="repeated"):
+        converse(store, "c", version, "one", "q", second, visible=lambda *_: True)      # the failed turn is closed
+    assert not second.config["llm_service"].calls
+    answer = converse(OtherInstance(), "c", version, "two", "q", second, visible=lambda *_: True, store_namespace="x")
+    assert answer.verified and answer.version == version + 2
+
+
+def test_an_unverified_answer_closes_the_turn_and_is_not_remembered():
+    from e2a import InMemoryConversationStore
+    from e2a_orchestration.conversation import converse
+
+    store = InMemoryConversationStore(retention_seconds=60, redact=str)
+    a = agent(["draft", "answer"], adaptive_model_calls=1)
+    store.create(a.identity, "c", participants={"user"})
+    answer = converse(store, "c", 0, "one", "private question", a, visible=lambda *_: True)
+    assert (answer.verified, answer.version) == (False, 2) and "private" not in repr(store.load(a.identity, "c"))
+    b = agent(["draft", "answer"])
+    assert converse(store, "c", 2, "two", "q", b, visible=lambda *_: True).verified
+    assert "private" not in str(b.config["llm_service"].calls)
+
+
+def test_history_of_an_earlier_release_is_still_used():
+    from e2a import ConversationMessage, InMemoryConversationStore
+    from e2a_orchestration.conversation import converse
+
+    store = InMemoryConversationStore(retention_seconds=60, redact=str)
+    a = agent(["draft", "answer"])
+    store.create(a.identity, "c", participants={"user"})
+    store.compare_and_append(a.identity, "c", 0, ConversationMessage("old", "old question\nold answer"))
+    assert converse(store, "c", 1, "one", "q", a, visible=lambda *_: True).version == 3
+    assert "old answer" in a.config["llm_service"].calls[0][0][-1]["content"]
 
 
 @pytest.mark.parametrize("hops,expected", [(2, "ACCEPTED"), (3, "FALLBACK")])

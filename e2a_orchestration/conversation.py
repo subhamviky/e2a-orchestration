@@ -1,51 +1,54 @@
 """Read-only turns use the caller's E2A history. No graph checkpoint store."""
 from dataclasses import dataclass
-from threading import Lock
 
-from e2a import ConversationMessage, ConversationConflict
-
-
-_ACTIVE_TURNS = set()
-_ADMISSION_LOCK = Lock()
+from e2a import ConversationConflict, TurnAnswer, open_turn, run_turn
 
 
 @dataclass(frozen=True)
 class Answer:
+    """The answer of one turn, and the version to pass with the next one."""
     text: str
     version: int
     verified: bool
 
 
 def converse(store, conversation_id, expected_version, turn_id, question, agent, *, visible, store_namespace=None):
-    """Use one CAS append per read-only turn. Reject races instead of overwriting."""
-    who = agent.identity
-    store.load(who, conversation_id)  # Authorize before exposing admission state.
-    if store_namespace is not None and (type(store_namespace) is not str or not store_namespace.strip()):
-        raise ValueError("store_namespace must be a non-empty host-configured string")
-    store_key = id(store) if store_namespace is None else store_namespace
-    key = (store_key, who.tenant_id, conversation_id)
-    with _ADMISSION_LOCK:
-        if key in _ACTIVE_TURNS:
-            raise ConversationConflict("conversation already has an active turn")
-        _ACTIVE_TURNS.add(key)
-    try:
-        return _run_turn(store, conversation_id, expected_version, turn_id, question, agent, visible)
-    finally:
-        with _ADMISSION_LOCK:
-            _ACTIVE_TURNS.remove(key)
+    """Run one read-only turn. The turn is reserved in the store before any inference, so a competing turn is
+    refused on every instance that shares the store (e2a.run_turn). ConversationConflict: another turn is open, the
+    version is stale, or this turn_id was used. Load the history again for its version.
 
-
-def _run_turn(store, conversation_id, expected_version, turn_id, question, agent, visible):
+    An unverified answer closes the turn without its dialogue. An exception closes it as FAILED. A process that
+    stops leaves it open: free the conversation with e2a.abandon_turn(). Use a new turn_id after each of these.
+    store_namespace is accepted for earlier callers and has no effect."""
     who = agent.identity
     history = store.load(who, conversation_id)
-    if (history.version != expected_version or not turn_id
-            or any(m.message_id == turn_id for m in history.messages)):
-        raise ConversationConflict("stale turn or repeated ID")
-    history_text = [m.text[:512] for m in history.messages[-4:] if visible(who, m) is True]
-    result = agent.investigate(question, history=history_text)
-    text = result["response"]["text"]
-    if result.get("evaluation") != "ACCEPTED" or result.get("failure"):
-        return Answer("Unable to verify this request.", history.version, False)
-    entry = ConversationMessage(turn_id, agent.redact(question)[:1024] + "\n" + text[:1024])
-    updated = store.compare_and_append(who, conversation_id, expected_version, entry)
-    return Answer(text, updated.version, True)
+    if open_turn(history) is not None:
+        raise ConversationConflict("conversation already has an active turn")
+    if history.version != expected_version:
+        raise ConversationConflict("stale turn")
+    entries = [m for m in history.messages if (m.text or m.turn) and visible(who, m) is True]
+    history_text = [_dialogue(m)[:512] for m in entries[-4:]]
+    result = {}
+
+    def work(_, key):
+        result.update(agent.investigate(question, history=history_text))
+        verified = result.get("evaluation") == "ACCEPTED" and not result.get("failure")
+        # what is stored is bounded; the caller gets the whole answer
+        return TurnAnswer(result["response"]["text"][:1024] if verified else "", remember=verified)
+
+    # the work above has the full question; this one is only what the store keeps
+    kept = agent.redact(question)[:1024]
+    done = run_turn(store, who, conversation_id, turn_id, kept if kept.strip() else "[redacted]", work,
+                    expected_version=expected_version)
+    if done.status != "DONE":
+        raise ConversationConflict("repeated ID")
+    if not done.answer.remember:
+        return Answer("Unable to verify this request.", done.version, False)
+    return Answer(result["response"]["text"], done.version, True)
+
+
+def _dialogue(entry):
+    """Question and answer as one text. Entries before v0.6.0 hold them so."""
+    if not entry.turn:
+        return entry.text
+    return "\n".join(m["content"] for m in entry.turn if m["role"] in ("user", "assistant") and m["content"])
