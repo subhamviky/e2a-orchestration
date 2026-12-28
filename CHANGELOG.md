@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.6.0
+
+- **A turn is reserved in the store. Behaviour change.** `converse()` uses `run_turn()` of E2A v1.27.0. Before, two processes could both call the model for one conversation, and only the second write failed. Now the second turn gets `ConversationConflict` before any inference.
+- **Pin E2A v1.27.0.** v1.26.0 refuses an agent that calls a model after its approval and then posts (`MODEL_AFTER_APPROVAL`).
+
+**To upgrade:**
+
+1. Pass `Answer.version` with the next turn, also after an unverified answer. The version now goes up by 2 for each turn. After an exception, load the history again.
+2. Use a new `turn_id` after an unverified answer or an exception. The old one is closed.
+3. A process that stops leaves its turn open. Call `e2a.abandon_turn()` when you know that it no longer runs.
+4. With Firestore, use `e2a-adapters` 1.17.0 from the same E2A tag on every instance. A conversation now holds 64 turns, not 128.
+5. `store_namespace` has no effect. You can remove it.
+
+Stored conversations of earlier releases stay readable.
+
 ## v0.5.4
 
 - **Pin E2A v1.25.0.** No code change here, but Core v1.24.0 and v1.25.0 change behaviour. In your own workflows, note these points:

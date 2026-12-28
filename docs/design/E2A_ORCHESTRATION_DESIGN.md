@@ -4,9 +4,9 @@
 **Documentation:** [Enterprise-to-Agentic (E2A) Framework Documentation](https://subhamviky.github.io/e2a-docs/) · [Adaptive agents](https://subhamviky.github.io/e2a-docs/orchestration/) · [CQRS and adaptive agents manual (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_CQRS_and_Adaptive_Agents_Manual.pdf)
 <!-- /e2a-docs-link -->
 
-**Repository:** `e2a-orchestration` v0.4.1 (written for; the current release is v0.5.4 with E2A v1.25.0, see the [changelog](../../CHANGELOG.md)) · **Core:** E2A v1.18.0 · **Source:** `e2a_orchestration/` · **Updated:** 2026-12-22 (Appendix A, challenges handled)
+**Repository:** `e2a-orchestration` v0.4.1 (written for; the current release is v0.6.0 with E2A v1.27.0, see the [changelog](../../CHANGELOG.md)) · **Core:** E2A v1.18.0 · **Source:** `e2a_orchestration/` · **Updated:** 2026-12-28 (conversation turns, v0.6.0)
 
-> **Evidence boundary.** Offline acceptance tests with simulated inference and local stores. No live provider validation, price benchmark or financial deployment is claimed. This document describes the code at v0.4.1; the [README](../../README.md) remains the usage guide.
+> **Evidence boundary.** Offline acceptance tests with simulated inference and local stores. No live provider validation, price benchmark or financial deployment is claimed. This document describes the code at v0.4.1, with the conversation turns of v0.6.0; the [README](../../README.md) remains the usage guide.
 
 **Challenges handled.** [Appendix A](#appendix-a-challenges-handled-traceability) traces each distributed-system and AI-specific challenge this extension handles to its mechanism, section and tests.
 
@@ -23,7 +23,7 @@ E2A already owns identity, governed inference, capability resolution, budgets, w
 | Adaptive investigation | The model chooses among granted reads, then answers from the evidence it gathered | Read-only; an application evaluator must accept the answer or the turn falls back |
 | Typed logical capability read | One model-visible tool per registered E2A capability version; the core selects the authorized implementation | Material capabilities are refused at construction |
 | Policy retrieval as a tool | A tenant-filtered E2A retrieval pipeline exposed as a read | The pipeline is called through a worker thread; backends must enforce their own timeouts |
-| Follow-up conversation | Up to four visible prior messages feed one new read-only turn, appended with compare-and-append | Competing turns on the same conversation are rejected |
+| Follow-up conversation | Up to four visible prior messages feed one new read-only turn, reserved before inference and stored after it | Competing turns on the same conversation are rejected, on every instance |
 | Proposal to governed action | A caller-built typed proposal is submitted to a registered E2A workflow with mandatory approval | The model never produces the proposal directly; a second person decides |
 
 ## 3. Requirements
@@ -71,7 +71,7 @@ flowchart TD
 | [`adaptive/middleware.py`](../../e2a_orchestration/adaptive/middleware.py) | `Prices(per_token, output_tokens=256, framing_tokens=128)`; `Turn(ctx, prices, budget=None)`: `reserve(messages, tools)`, `account(result)` | One turn's ledger. Reserves serialized input bytes plus framing and output caps on the E2A `TurnBudget`, takes the earlier deadline, clears any inherited effect key, and rejects results that are refused, truncated, unaccounted or over the reservation or price ceiling |
 | [`tools/governed_tools.py`](../../e2a_orchestration/tools/governed_tools.py) | `Read(description, project, cost_micros)`; `LogicalRead(registry, capability_id, version, granted_implementations, project, ...)`: `bind(identity, budget)`; `wrap(name, spec, scoped, turn, redact)` | Turns granted reads into LangChain `StructuredTool`s. Logical reads use the capability's own input schema and delegate selection and accounting to `CapabilityReadTool`; plain reads accept one `query` string and reserve a tool call. Reads of one reply wait until the concurrency limit has room. Every result is projected, redacted, size-checked and tagged as untrusted evidence |
 | [`tools/retrieval.py`](../../e2a_orchestration/tools/retrieval.py) | `RetrievalTool(BaseToolService)` | Read-only tool service over a tenant-filtered E2A `BaseRAGPipeline` |
-| [`conversation.py`](../../e2a_orchestration/conversation.py) | `converse(store, conversation_id, expected_version, turn_id, question, agent, *, visible, store_namespace=None)` → `Answer(text, version, verified)` | One read-only turn per conversation at a time; loads authorized history, selects visible messages, appends one redacted exchange with `compare_and_append` |
+| [`conversation.py`](../../e2a_orchestration/conversation.py) | `converse(store, conversation_id, expected_version, turn_id, question, agent, *, visible, store_namespace=None)` → `Answer(text, version, verified)` | One read-only turn per conversation at a time; loads authorized history, selects visible messages, and runs the turn with `run_turn()` of E2A. `store_namespace` has no effect since v0.6.0 |
 | [`dispatch.py`](../../e2a_orchestration/dispatch.py) | `Proposal(operation, revision, facts)`; `Binding(workflow, schema, authorize, current, effect_key, readback, max_age)`; `Dispatcher(registry, config)`: `submit(requester, proposal)`, `decide(actor, checkpoint_id, approve, reviewed_digest)`; `Outcome(Status)` | Submits a typed, digest-bound proposal to a registered E2A workflow that must have an `ApprovalStage`, checkpoint and idempotency stores. `decide` refuses self-approval, a changed digest, tenant or arguments, then resumes the checkpoint. Reports CONFIRMED only after independent readback, also when a later step was refused or failed. REFUSED means that nothing was sent. Everything else is UNKNOWN and is never retried here |
 
 ## 6. Runtime sequence: one adaptive turn
@@ -91,11 +91,11 @@ flowchart TD
 - **Evidence is untrusted:** projected, redacted and size-limited before the model sees it. A failed or errored read fails the whole turn instead of continuing on partial evidence.
 - **Cost and time are bounded** by the shared `TurnBudget`, the price ceiling and the earliest deadline. Cancellation releases admission and reservations (tested).
 - **No business effect in the loop.** `Dispatcher` is separate, accepts only typed facts with recorded sources, requires approval governance, refuses self-approval and changed checkpoints, and never repeats an effect after an ambiguous result.
-- **Conversation races** within one process and store are rejected before inference. Across processes, compare-and-append rejects the stale write, but both turns may already have consumed inference.
+- **Conversation races** are rejected before inference, across processes too (v0.6.0): the turn is reserved in the store with compare-and-append. An exception closes the turn as `FAILED`. A process that stops leaves it open until the application calls `abandon_turn()`.
 
 ## 8. Testing and evidence
 
-`python -I -m pytest -q tests` runs 43 offline tests (28 test functions, some parametrized) with scripted models and local stores; CI also checks that the base install imports no LangChain and runs `e2a.conformance --strict`.
+`python -I -m pytest -q tests` runs the offline tests (63 at v0.6.0) with scripted models and local stores; CI also checks that the base install imports no LangChain and runs `e2a.conformance --strict`.
 
 | Area | Tests |
 | --- | --- |
@@ -128,7 +128,7 @@ The challenges this extension handles on top of E2A's own (E2A design document, 
 
 | # | Challenge | Mechanism | Specified in | Proof |
 |---|---|---|---|---|
-| A1 | Two turns on one conversation at once | `converse` appends with compare-and-append on the expected version; a competing turn gets `ConversationConflict` before any inference and can retry | §6, §7 | `tests/test_runtime.py` |
+| A1 | Two turns on one conversation at once | `converse` reserves the turn in the conversation store before any inference; a competing turn, on any instance, gets `ConversationConflict` and can retry | §6, §7 | `tests/test_runtime.py` |
 | A2 | A cancelled turn holding capacity | Cancellation releases the admission permit and the budget reservation (`Turn.reserve`) | §5, §7 | `tests/test_runtime.py` |
 | A3 | A wait or crash between proposal and action | `Dispatcher.submit` pauses in E2A's checkpoint (`PENDING`); `decide` resumes it once | §4, §6 | `tests/test_dispatch.py` |
 | A4 | A write that cannot be confirmed | `Status.UNKNOWN`: not reported as success and not retried | §7 | `tests/test_dispatch.py` |
