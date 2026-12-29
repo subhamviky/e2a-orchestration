@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.6.1
+
+- **Pin E2A v1.28.0.** No code change here, but the new Core changes behaviour. In your own workflows, note these points:
+  - personal data is masked in a model's parsed output too (`structured_output`); an answer that breaks its schema through this is not valid;
+  - a call answered through `model_routes` is counted once, with the price of the model that answered;
+  - the managed guardrail stage sends every text of a request to the classifier; name exceptions with `guardrail_trusted_fields`;
+  - a gateway tool inside a workflow can use the signed-in user's token, inside `gateway_user()`.
+
+  Read "To upgrade" in the [E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.28.0/CHANGELOG.md). It installs together with managed providers v0.7.0 and A2C v1.21.0.
+
 ## v0.6.0
 
 - **A turn is reserved in the store. Behaviour change.** `converse()` uses `run_turn()` of E2A v1.27.0. Before, two processes could both call the model for one conversation, and only the second write failed. Now the second turn gets `ConversationConflict` before any inference.

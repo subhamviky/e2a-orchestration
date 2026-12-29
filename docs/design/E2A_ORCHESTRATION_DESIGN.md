@@ -4,7 +4,7 @@
 **Documentation:** [Enterprise-to-Agentic (E2A) Framework Documentation](https://subhamviky.github.io/e2a-docs/) · [Adaptive agents](https://subhamviky.github.io/e2a-docs/orchestration/) · [CQRS and adaptive agents manual (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_CQRS_and_Adaptive_Agents_Manual.pdf)
 <!-- /e2a-docs-link -->
 
-**Repository:** `e2a-orchestration` v0.4.1 (written for; the current release is v0.6.0 with E2A v1.27.0, see the [changelog](../../CHANGELOG.md)) · **Core:** E2A v1.18.0 · **Source:** `e2a_orchestration/` · **Updated:** 2026-12-28 (conversation turns, v0.6.0)
+**Repository:** `e2a-orchestration` v0.4.1 (written for; the current release is v0.6.1 with E2A v1.28.0, see the [changelog](../../CHANGELOG.md)) · **Core:** E2A v1.18.0 · **Source:** `e2a_orchestration/` · **Updated:** 2026-12-28 (conversation turns, v0.6.0)
 
 > **Evidence boundary.** Offline acceptance tests with simulated inference and local stores. No live provider validation, price benchmark or financial deployment is claimed. This document describes the code at v0.4.1, with the conversation turns of v0.6.0; the [README](../../README.md) remains the usage guide.
 
