@@ -1,0 +1,12 @@
+{
+  "repository": "subhamviky/e2a-orchestration",
+  "author": "Subham Gupta",
+  "pdfs": [
+    {
+      "pdf": "docs/design/E2A_Orchestration_Design.pdf",
+      "sources": [
+        "docs/design/E2A_ORCHESTRATION_DESIGN.md"
+      ]
+    }
+  ]
+}
