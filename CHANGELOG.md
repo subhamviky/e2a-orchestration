@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `AGENTS.md` and `CLAUDE.md` tell a coding agent or a new contributor where the truth lives, how code is written (the E2A coding standard) and what to run before finishing. No code change.
+
 ## v0.6.2
 
 - **Pin E2A v1.29.0.** No code change here. In your own agents, rename the hook parameter `messages` (the run's output log) to `agent_log`. The old name works until E2A's next minor release and raises a `DeprecationWarning`. The prompt keeps its name. Read the [E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.29.0/CHANGELOG.md).
