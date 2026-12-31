@@ -10,7 +10,7 @@
 
 **Design:** [business case, HLD, LLD, runtime sequence, trust boundaries and tests](docs/design/E2A_ORCHESTRATION_DESIGN.md) · [PDF](docs/design/E2A_Orchestration_Design.pdf)
 
-Optional Python extension for [E2A v1.28.0](https://github.com/subhamviky/e2a-framework/tree/v1.28.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service. [The challenges it handles, at a glance](#challenges-handled-at-a-glance).
+Optional Python extension for [E2A v1.29.0](https://github.com/subhamviky/e2a-framework/tree/v1.29.0). The adaptive agent collects evidence. Only a separately registered E2A workflow can act on a proposal. This repository does not deploy a service. [The challenges it handles, at a glance](#challenges-handled-at-a-glance).
 
 For a business-oriented walkthrough of how applications consume these contracts (AdaptiveEvidenceAgent, GovernedChatModel, RetrievalTool, LogicalRead, Dispatcher), see the [Agent Framework Studio](https://subhamviky.github.io/enterprise-agentic-showcase/framework-studio/) in the enterprise-agentic-showcase. It is read-only and does not run the frameworks.
 
@@ -85,7 +85,7 @@ def investigate(identity, services, policy, question):
 - Resolve identity and entitlements at ingress. Bind services, prices and policy in trusted application code. The model sees one string argument named `query`. Authorize each record using the identity, tool name and arguments. Apply tenant filters at the data source. Project and redact before returning any evidence. The retrieval adapter calls a synchronous E2A pipeline through a worker thread. A running synchronous read may finish after cancellation, so enforce backend timeouts too.
 - The agent calls inherited `BaseAgent.run`. It plans in `_prepare` and by default reserves an additional model call for synthesis. [Prepared-answer reuse](#optional-prepared-answer-reuse) can skip that call while retaining evaluation. Require an application evaluator that checks citations and rejects unverified material claims even when no tool was selected. Do not expose raw diagnostic state, trajectories or prompts. Keep external tracing disabled unless independently approved and sanitized.
 - Only unary text, canonical tool calls and standalone Pydantic JSON output are supported. Streaming is disabled and unsupported options fail closed. Transport retries, semantic caching and model fallback routes are disabled for the turn. Keep tool schemas and evidence small. Set `adaptive_*` limits through E2A. Model reservations use serialized input bytes, a configurable framing allowance and a hard output cap. Validate those ceilings with the provider tokenizer and rates before live use. Costs are conservative reservations in millionths of USD. Supply zero only for known free calls. Missing usage refuses the answer.
-- Use `conversation.converse` with an authorized E2A store and current visibility predicate. It selects up to four messages and trims each to 512 characters. It reserves the turn in the store before inference, through [`run_turn()`](https://github.com/subhamviky/e2a-framework/blob/v1.28.0/docs/adaptive-compatibility.md#a-chat-turn-around-a-workflow) of E2A, and stores one redacted exchange after it. A competing turn is refused before inference on every instance that shares the store. Pass the returned `version` with the next turn. A turn takes two store entries, so a Firestore conversation holds 64 turns. A process that stops leaves its turn open. Free the conversation with `e2a.abandon_turn()`. Never replay an effect to repair history.
+- Use `conversation.converse` with an authorized E2A store and current visibility predicate. It selects up to four messages and trims each to 512 characters. It reserves the turn in the store before inference, through [`run_turn()`](https://github.com/subhamviky/e2a-framework/blob/v1.29.0/docs/adaptive-compatibility.md#a-chat-turn-around-a-workflow) of E2A, and stores one redacted exchange after it. A competing turn is refused before inference on every instance that shares the store. Pass the returned `version` with the next turn. A turn takes two store entries, so a Firestore conversation holds 64 turns. A process that stops leaves its turn open. Free the conversation with `e2a.abandon_turn()`. Never replay an effect to repair history.
 
 ## Typed logical capability tools
 
@@ -197,7 +197,7 @@ Locally delegated specialists share trusted identity and a turn ledger.
 REST and MCP can carry governed tool reads. Remote specialist transport,
 peer hand-off and A2A protocol interoperability remain deferred.
 
-[Core capability and migration contracts](https://github.com/subhamviky/e2a-framework/blob/v1.28.0/docs/capability-declarations.md)
+[Core capability and migration contracts](https://github.com/subhamviky/e2a-framework/blob/v1.29.0/docs/capability-declarations.md)
 
 <!-- design-docs:begin -->
 ## Design documents

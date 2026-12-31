@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.6.2
+
+- **Pin E2A v1.29.0.** No code change here. In your own agents, rename the hook parameter `messages` (the run's output log) to `agent_log`. The old name works until E2A's next minor release and raises a `DeprecationWarning`. The prompt keeps its name. Read the [E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.29.0/CHANGELOG.md).
+
 ## v0.6.1
 
 - **Pin E2A v1.28.0.** No code change here, but the new Core changes behaviour. In your own workflows, note these points:
