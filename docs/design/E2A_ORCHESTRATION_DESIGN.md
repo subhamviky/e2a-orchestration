@@ -4,9 +4,9 @@
 **Documentation:** [Enterprise-to-Agentic (E2A) Framework Documentation](https://subhamviky.github.io/e2a-docs/) · [Adaptive agents](https://subhamviky.github.io/e2a-docs/orchestration/) · [CQRS and adaptive agents manual (PDF)](https://github.com/subhamviky/e2a-docs/blob/main/pdf/E2A_CQRS_and_Adaptive_Agents_Manual.pdf)
 <!-- /e2a-docs-link -->
 
-**Repository:** `e2a-orchestration` v0.6.2 · **Core:** E2A v1.29.0 · **Source:** `e2a_orchestration/` · **Updated:** 2026-12-31 · **History:** [changelog](../../CHANGELOG.md)
+**Repository:** `e2a-orchestration` v0.6.3 · **Core:** E2A v1.30.0 · **Source:** `e2a_orchestration/` · **Updated:** 2027-01-01 · **History:** [changelog](../../CHANGELOG.md)
 
-> **Evidence boundary.** Offline acceptance tests with simulated inference and local stores. No live provider validation, price benchmark or financial deployment is claimed. This document describes the code of v0.6.2, which has the code of v0.6.1 and pins E2A v1.29.0; the [README](../../README.md) remains the usage guide.
+> **Evidence boundary.** Offline acceptance tests with simulated inference and local stores. No live provider validation, price benchmark or financial deployment is claimed. This document describes the code of v0.6.3, which has the code of v0.6.1 and pins E2A v1.30.0; the [README](../../README.md) remains the usage guide.
 
 **Challenges handled.** [Appendix A](#appendix-a-challenges-handled-traceability) traces each distributed-system and AI-specific challenge this extension handles to its mechanism, section and tests.
 
