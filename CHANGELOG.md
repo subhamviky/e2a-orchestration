@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.6.3
 
+- **Pin E2A v1.30.0.** No code change here. E2A v1.30.0 removes the deprecated `messages` alias of the hook output log; hooks must declare `agent_log` ([E2A changelog](https://github.com/subhamviky/e2a-framework/blob/v1.30.0/CHANGELOG.md)).
 - `AGENTS.md` and `CLAUDE.md` tell a coding agent or a new contributor where the truth lives, how code is written (the E2A coding standard) and what to run before finishing. No code change.
 
 ## v0.6.2
